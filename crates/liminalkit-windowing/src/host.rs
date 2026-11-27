@@ -1015,6 +1015,7 @@ fn translate(logical: &Key, text: Option<&str>) -> Option<KeyInput> {
         Key::Named(NamedKey::Backspace) => Some(KeyInput::Backspace),
         Key::Named(NamedKey::Tab) => Some(KeyInput::Tab),
         Key::Named(NamedKey::Delete) => Some(KeyInput::Delete),
+        Key::Named(NamedKey::Insert) => Some(KeyInput::Insert),
         Key::Named(NamedKey::Home) => Some(KeyInput::Home),
         Key::Named(NamedKey::End) => Some(KeyInput::End),
         Key::Named(NamedKey::PageUp) => Some(KeyInput::PageUp),
@@ -1914,6 +1915,7 @@ mod tests {
         for (named, expected) in [
             (NamedKey::Tab, KeyInput::Tab),
             (NamedKey::Delete, KeyInput::Delete),
+            (NamedKey::Insert, KeyInput::Insert),
             (NamedKey::Home, KeyInput::Home),
             (NamedKey::End, KeyInput::End),
             (NamedKey::PageUp, KeyInput::PageUp),

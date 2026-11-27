@@ -7,6 +7,17 @@ edit its own code. None of the versions below were published to crates.io;
 applications consumed them from git, which is why they count. The dates are
 the commits that closed each generation.
 
+## 0.6.0 (unreleased)
+
+The Insert key reaches the application.
+
+### Breaking
+
+- `KeyInput` has a new variant, `KeyInput::Insert`, and the windowing host
+  delivers the Insert key as it instead of dropping it. A `match` on
+  `KeyInput` that lists every variant without a catch-all arm needs one more
+  arm. Nothing in the toolkit acts on the key.
+
 ## 0.5.0 (unreleased)
 
 The adoptability generation: the toolkit became something a project other

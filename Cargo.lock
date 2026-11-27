@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "accesskit",
  "liminalkit-game",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-game"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-raster",
  "liminalkit-shell",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-kms"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "bytemuck",
  "drm",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-native"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "accesskit",
  "liminalkit",
@@ -1196,14 +1196,14 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-raster"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "wide",
 ]
 
 [[package]]
 name = "liminalkit-shell"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "liminalkit-raster",
@@ -1214,14 +1214,14 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-test-fonts"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-text",
 ]
 
 [[package]]
 name = "liminalkit-text"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "liminalkit-raster",
  "liminalkit-test-fonts",
@@ -1231,7 +1231,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-ui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "accesskit",
  "liminalkit-raster",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "liminalkit-windowing"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",

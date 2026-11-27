@@ -31,6 +31,9 @@ pub enum KeyInput {
     Down,
     Tab,
     Delete,
+    /// The Insert key. An editor may use it to switch between inserting and
+    /// typing over; nothing in the toolkit acts on it.
+    Insert,
     Home,
     End,
     PageUp,
