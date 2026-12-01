@@ -8,15 +8,16 @@
 use crate::layout::{self, Gdef, LayoutTable, ShapedGlyph};
 use crate::rendering::VerticalZones;
 use crate::sfnt::{CharacterMap, FontMetrics, GlyphSource, HorizontalMetrics, Outline, Sfnt};
+use crate::typeset::FontFeatures;
 
-/// Substitutions applied to every run.
+/// The substitution applied to every run, whatever [`FontFeatures`] says.
 ///
 /// `ccmp` is the one that matters for Thai: it decomposes SARA AM and selects
-/// the lowered tone-mark forms used over tall consonants. `liga` is applied
-/// too because the face defines Thai ligatures there. `aalt` is deliberately
-/// absent — it offers stylistic alternates for a user to choose between, and
-/// there is no user here to choose.
-const SUBSTITUTION_FEATURES: [&[u8; 4]; 2] = [b"ccmp", b"liga"];
+/// the lowered tone-mark forms used over tall consonants. `liga` is on in
+/// [`FontFeatures::DEFAULT`] because the face defines Thai ligatures there.
+/// `aalt` is deliberately absent — it offers stylistic alternates for a user
+/// to choose between, and a caller who wants one names its stylistic set.
+const SUBSTITUTION_FEATURES: [&[u8; 4]; 1] = [b"ccmp"];
 
 /// Positioning applied to every run: kerning, mark-to-base and mark-to-mark.
 const POSITIONING_FEATURES: [&[u8; 4]; 3] = [b"kern", b"mark", b"mkmk"];
@@ -59,21 +60,17 @@ impl Face {
         let advances = HorizontalMetrics::parse(&sfnt, &metrics)?;
         let glyphs = GlyphSource::parse(&sfnt, &metrics)?;
 
-        let gsub = sfnt.table(b"GSUB").and_then(LayoutTable::parse);
-        let gpos = sfnt.table(b"GPOS").and_then(LayoutTable::parse);
+        let gsub = sfnt.table(b"GSUB").and_then(LayoutTable::parse_gsub);
+        let gpos = sfnt.table(b"GPOS").and_then(LayoutTable::parse_gpos);
         let gdef = sfnt
             .table(b"GDEF")
             .and_then(Gdef::parse)
             .unwrap_or_else(Gdef::empty);
 
-        let substitution_lookups = gsub
-            .as_ref()
-            .map(|table| table.lookups_for(&SUBSTITUTION_FEATURES))
-            .unwrap_or_default();
-        let positioning_lookups = gpos
-            .as_ref()
-            .map(|table| table.lookups_for(&POSITIONING_FEATURES))
-            .unwrap_or_default();
+        let substitution_lookups =
+            lookups_with(gsub.as_ref(), &SUBSTITUTION_FEATURES, FontFeatures::DEFAULT);
+        let positioning_lookups =
+            lookups_with(gpos.as_ref(), &POSITIONING_FEATURES, FontFeatures::DEFAULT);
 
         let mut face = Face {
             metrics,
@@ -113,6 +110,25 @@ impl Face {
         f32::from(self.metrics.line_gap)
     }
 
+    /// Height of a flat capital (`H`) above the baseline, in design units,
+    /// measured from the glyph. `None` for a face without Latin letters.
+    pub fn cap_height(&self) -> Option<f32> {
+        self.zones.map(|zones| zones.cap_height())
+    }
+
+    /// Height of a flat lowercase letter (`x`), in design units.
+    pub fn x_height(&self) -> Option<f32> {
+        self.zones.map(|zones| zones.x_height())
+    }
+
+    /// Whether the face carries an OpenType feature, in GSUB or GPOS.
+    pub fn has_feature(&self, tag: &[u8; 4]) -> bool {
+        [&self.gsub, &self.gpos]
+            .into_iter()
+            .flatten()
+            .any(|table| table.has_feature(tag))
+    }
+
     pub fn covers(&self, character: char) -> bool {
         self.characters.covers(character)
     }
@@ -123,6 +139,14 @@ impl Face {
 
     pub fn outline(&self, glyph: u16) -> Option<Outline> {
         self.glyphs.outline(glyph)
+    }
+
+    /// A glyph's outline as quadratic curves in design units, y up; empty
+    /// for a glyph with no outline. See [`Outline::quadratics`].
+    pub fn quadratics(&self, glyph: u16) -> Vec<[f32; 6]> {
+        self.outline(glyph)
+            .map(|outline| outline.quadratics())
+            .unwrap_or_default()
     }
 
     pub fn advance(&self, glyph: u16) -> f32 {
@@ -153,10 +177,40 @@ impl Face {
     /// Which runs are right-to-left is the caller's business; with the
     /// `bidi` feature [`crate::text::shape`] works it out per line.
     pub fn shape_run(&self, text: &str, cluster_base: usize, rtl: bool) -> Vec<ShapedGlyph> {
+        self.shape_run_with(text, cluster_base, rtl, FontFeatures::DEFAULT)
+    }
+
+    /// [`shape_run`](Self::shape_run) with a chosen set of optional features.
+    ///
+    /// Lookups still run in the font's own order; a feature only decides
+    /// which of them take part.
+    pub fn shape_run_with(
+        &self,
+        text: &str,
+        cluster_base: usize,
+        rtl: bool,
+        features: FontFeatures,
+    ) -> Vec<ShapedGlyph> {
         let mut glyphs = self.map_characters(text, cluster_base);
+        // The default set was resolved when the face was parsed; any other is
+        // resolved here, which is a walk over the feature list and is paid
+        // once per shaped string, not per frame.
+        let chosen = (features != FontFeatures::DEFAULT).then(|| {
+            (
+                lookups_with(self.gsub.as_ref(), &SUBSTITUTION_FEATURES, features),
+                lookups_with(self.gpos.as_ref(), &POSITIONING_FEATURES, features),
+            )
+        });
+        let (substitutions, positionings) = match &chosen {
+            Some((substitutions, positionings)) => (&substitutions[..], &positionings[..]),
+            None => (
+                &self.substitution_lookups[..],
+                &self.positioning_lookups[..],
+            ),
+        };
 
         if let Some(gsub) = &self.gsub {
-            layout::apply_substitutions(gsub, &self.gdef, &self.substitution_lookups, &mut glyphs);
+            layout::apply_substitutions(gsub, &self.gdef, substitutions, &mut glyphs);
         }
         // Advances are re-read after substitution: a ligature or an alternate
         // has its own width, and the pre-substitution one would be wrong.
@@ -167,7 +221,7 @@ impl Face {
             self.reverse_groups(&mut glyphs);
         }
         if let Some(gpos) = &self.gpos {
-            layout::apply_positioning(gpos, &self.gdef, &self.positioning_lookups, &mut glyphs);
+            layout::apply_positioning(gpos, &self.gdef, positionings, &mut glyphs);
         }
         glyphs
     }
@@ -202,7 +256,7 @@ impl Face {
             // Direction marks and embeddings say how a line is ordered and
             // have no glyph of their own; a `.notdef` box for one would be
             // wrong in every font.
-            if is_bidi_control(character) {
+            if is_bidi_control(character) || is_invisible_break(character) {
                 index += 1;
                 continue;
             }
@@ -262,6 +316,31 @@ pub fn is_bidi_control(character: char) -> bool {
     )
 }
 
+/// Characters that only say where a line may break and draw nothing:
+/// ZERO WIDTH SPACE (U+200B) and SOFT HYPHEN (U+00AD).
+///
+/// A soft hyphen stays invisible when the line does break at it: showing a
+/// hyphen there means changing the shaped text per line, which the breaker
+/// does not do yet.
+pub fn is_invisible_break(character: char) -> bool {
+    matches!(character, '\u{200B}' | '\u{00AD}')
+}
+
+/// The lookups of the always-on `base` features plus the selected optional
+/// ones, in lookup-list order.
+fn lookups_with(
+    table: Option<&LayoutTable<'_>>,
+    base: &[&[u8; 4]],
+    features: FontFeatures,
+) -> Vec<u16> {
+    let Some(table) = table else {
+        return Vec::new();
+    };
+    let chosen = features.tags();
+    let tags: Vec<&[u8; 4]> = base.iter().copied().chain(chosen.iter()).collect();
+    table.lookups_for(&tags)
+}
+
 /// U+0E33 THAI CHARACTER SARA AM.
 pub const SARA_AM: char = '\u{0E33}';
 /// U+0E4D THAI CHARACTER NIKHAHIT — the ring SARA AM decomposes into.
@@ -297,7 +376,8 @@ pub fn is_thai(character: char) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FaceId(pub u8);
 
-/// How a string should be set: which face, how large, how tracked.
+/// How a string should be set: which face, how large, how tracked, and with
+/// which optional font features.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextStyle {
     pub face: FaceId,
@@ -306,6 +386,9 @@ pub struct TextStyle {
     /// Letter-spacing in ems, CSS semantics: added after every cluster,
     /// including the last.
     pub tracking: f32,
+    /// Optional OpenType features. They can change advances, so they are
+    /// part of every measurement and cache key.
+    pub features: FontFeatures,
 }
 
 impl TextStyle {
@@ -314,6 +397,7 @@ impl TextStyle {
             face,
             size,
             tracking: 0.0,
+            features: FontFeatures::DEFAULT,
         }
     }
 
@@ -322,11 +406,16 @@ impl TextStyle {
             face,
             size,
             tracking,
+            features: FontFeatures::DEFAULT,
         }
     }
 
     pub fn with_size(self, size: f32) -> TextStyle {
         TextStyle { size, ..self }
+    }
+
+    pub fn with_features(self, features: FontFeatures) -> TextStyle {
+        TextStyle { features, ..self }
     }
 
     /// Letter-spacing in pixels at this style's size.

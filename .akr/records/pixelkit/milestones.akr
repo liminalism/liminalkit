@@ -1,0 +1,75 @@
+akr 0.1
+project pixelkit
+
+record pixelkit.milestone.effects-materials/1 : milestone {
+    title "Effects and materials: 30 drawn effects on CPU and GPU, native materials on macOS, Windows and Linux"
+    state proposed
+    scope [
+        path "crates/liminalkit-effects/**",
+        path "crates/liminalkit-gpu/**",
+        path "crates/liminalkit-native/**",
+        path "crates/liminalkit-shell/**",
+        path "crates/liminalkit-ui/**",
+        path "crates/liminalkit-windowing/**"
+    ]
+    intent """
+        Applications (the salon back office first, which runs on macOS) need controls with visual weight: lit, graded surfaces, real shadows, tinted status labels, press and focus feedback, and panels over blurred or OS-provided materials. The owner asked for a reusable module of up to 30 effects, with genuine macOS materials (Liquid Glass, vibrancy) and whatever Windows and Linux offer natively, designed for all three together, and chose to add a wgpu presenter and a see-through window to get there.
+        """
+    note """
+        Approved plan of 2026-11-30. Outside advice that prompted it assumed a wgpu renderer; the toolkit was CPU-only with opaque windows, so the plan adds both paths.
+        """
+    acceptance {
+        check gpu-matches-software {
+            statement """
+                The gallery rendered through a real GPU adapter matches the software render within the stated tolerance.
+                """
+            method command
+            command "cargo test -p liminalkit-gpu -- --ignored gallery_parity"
+        }
+        check lints {
+            statement """
+                Clippy is clean with warnings denied.
+                """
+            method command
+            command "cargo clippy --workspace --all-targets --features accessibility,bidi,game,effects,gpu -- -D warnings"
+        }
+        check native-linux {
+            statement """
+                On a compositor with ext-background-effect-v1 or KWin blur, a blur region shows under drawn content.
+                """
+            method observation
+        }
+        check native-macos {
+            statement """
+                On a Mac, native_materials shows vibrancy under drawn content, and Liquid Glass on macOS 26.
+                """
+            method observation
+        }
+        check native-windows {
+            statement """
+                On Windows 11, Mica shows under a drawn sidebar and the title bar follows dark mode.
+                """
+            method observation
+        }
+        check settings-respected {
+            statement """
+                Reduced motion, reduced transparency and high contrast each change the drawn result while the app runs.
+                """
+            method observation
+        }
+        check suite {
+            statement """
+                Workspace tests pass with the effects and gpu features on.
+                """
+            method command
+            command "cargo test --workspace --features effects,gpu"
+        }
+        check thirty-effects-software {
+            statement """
+                material_lab shows all 30 effects through the softbuffer presenter on Windows.
+                """
+            method observation
+        }
+    }
+    author "dk"
+}

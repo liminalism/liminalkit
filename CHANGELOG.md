@@ -7,7 +7,9 @@ edit its own code. None of the versions below were published to crates.io;
 applications consumed them from git, which is why they count. The dates are
 the commits that closed each generation.
 
-## 0.6.0 (unreleased)
+## 0.6.5 (unreleased)
+
+This generation was opened as 0.6.0 and is numbered 0.6.5.
 
 The Insert key reaches the application.
 
@@ -17,6 +19,224 @@ The Insert key reaches the application.
   delivers the Insert key as it instead of dropping it. A `match` on
   `KeyInput` that lists every variant without a catch-all arm needs one more
   arm. Nothing in the toolkit acts on the key.
+- `WindowConfig` has a new public field, `transparent`. Code that builds a
+  `WindowConfig` with a struct literal adds `transparent: false`; code that
+  uses `WindowConfig::new` is unaffected.
+- `Context` has a new public field, `see_through`. Only a test that builds a
+  `Context` by hand is affected.
+- `TextStyle` has a new public field, `features`. Code that builds a
+  `TextStyle` with a struct literal adds `features: FontFeatures::DEFAULT`;
+  `TextStyle::new` and `TextStyle::tracked` are unaffected.
+- `text::TextRun` has a new public field, `id`, the run's `FaceId`.
+- `TextCache::measure` no longer rasterizes, so it no longer adds to
+  `TextCache::len` or `bitmap_bytes`; the width it returns is the same.
+
+### Added
+
+- **Experimental: a typesetting module, `liminalkit::text::typeset`.** Where
+  glyphs go is decided apart from how they are drawn. A `Typesetter` (owned
+  by the `TextCache`, reached with `TextCache::typesetter`) caches shaping,
+  layouts and per-glyph coverage in separate layers. `TextLayout` gives
+  lines, fractional glyph positions, `caret` and `byte_at` on cluster
+  boundaries, and baseline, cap-height and x-height; `Typesetter::metrics`
+  adds ink bounds. Paragraphs break `Greedy` or `Balanced`, at places a
+  `Segmenter` offers: spaces, ZERO WIDTH SPACE, SOFT HYPHEN and line feeds by
+  default, with NO-BREAK SPACE honoured. Thai still breaks between clusters;
+  a dictionary is a future `Segmenter`. Glyph masks are cached at four
+  horizontal subpixel phases, so text can start at a fractional x.
+- **Paragraphs set as a whole, and justified.** From a review of four
+  typesetting books (the 1979 TeX book chief among them):
+  `BreakMode::Optimal` chooses the breaks that are least bad for the whole
+  paragraph (TeX's total-fit method in its 1979 form: badness `100 r^3`,
+  demerits `(badness + penalty + 1)^2`, 50 for a hyphen, 3000 for two
+  running or one before the last line), and charges a last line of under
+  six characters. Word spaces are `typeset::Glue` (the face's space,
+  stretching by half and shrinking by a third, more readily after a
+  sentence: `space_factor`). `LayoutOptions::with_justify` shares each
+  line's slack among its spaces, the last line excepted, and
+  `Ui::paragraph_justified` does both. A line that ends at a soft hyphen is
+  set with a hyphen (`LayoutLine::hyphenated`); a `Segmenter` may offer
+  hyphen points of its own (`BreakOpportunity::hyphen`). The default
+  segmenter also breaks after a hyphen or dash between letters.
+  `Typesetter::measure_for(style, characters)` gives the width of that many
+  characters of running text.
+- **Hyphenation.** `typeset::Hyphenator` finds where a word may break by
+  Liang's pattern method, from a language's patterns in TeX's format;
+  `typeset::Hyphenating` adds those points to any segmenter
+  (`Typesetter::set_segmenter`). Two letters stay before a break and three
+  go after, words under five letters and words with a capital are left
+  whole, and a word with a soft hyphen breaks only there. The crate ships
+  no patterns: an application embeds its language's file. TeX's American
+  English patterns are in the unpublished fixtures crate for the tests and
+  examples, under their own notice.
+- **Paragraph indents, decimal columns, typed copy.**
+  `LayoutOptions::with_indent` sets each paragraph's first line in.
+  `typeset::decimal_split`, `Typesetter::decimal_anchor` and
+  `Ui::text_decimal` set a column of numbers on the decimal point.
+  `typeset::polish` turns typed quotes, dashes, number ranges and ellipses
+  into their typographic forms, for prose an application chooses to pass
+  through it; `typeset::space` names the fixed spaces.
+  `typeset::optical_tracking` and `Typography::with_optical_tracking` space
+  small type out, and `typeset::leading` is the compositors' rule for line
+  spacing. None of these is applied unless asked for.
+- **OpenType feature selection.** `TextStyle::with_features(FontFeatures)`:
+  tabular, proportional, lining and old-style figures, fractions, small
+  capitals, slashed zero, case-sensitive forms, stylistic sets 1 to 20, and
+  ligatures off. `Face::has_feature` says whether a face carries one.
+- **Text paints.** `TextPaint`: a solid, linear or radial `TextFill`,
+  opacity, a `TextShadow` and a `TextOutline`, applied when a layout is
+  drawn. Changing a paint reshapes and rasterizes nothing.
+- **Text roles.** `ui::TextRole` (Display, WindowTitle, PageTitle,
+  SectionHeading, Body, BodyEmphasis, Control, Caption, TableHeader,
+  TableCell, Numeric, Code, Status, Tooltip) and `ui::Typography`, derived
+  from `Theme::body` and `Theme::heading` unless `Ui::with_typography` sets
+  another. `Ui::text`, `text_on`, `text_painted`, `paragraph` and
+  `draw_layout` draw through the typesetter, a line centred by its capital
+  height. `Drawn::ground` is the colour of the surface `Ui::material` drew.
+- **GPU text.** With a GPU presenter and `Materials`, text drawn through the
+  calls above is recorded and drawn by the GPU from a glyph atlas:
+  `effects::glyph` (`GlyphAtlas`, `GlyphQuad`, `TextRun`, the scalar
+  specification `glyph::pixel`), `EffectFrame::record_text`, `Op::Text`,
+  `effects::gpu::text_wgsl`, and a glyph pipeline in `gpu::EffectRenderer`.
+  Within one level of 255 of the CPU composite on an NVIDIA adapter over
+  Vulkan on one Windows machine; other adapters and systems are not yet
+  measured. `label` and the other string calls are painted as before.
+- **Rendering per text role.** `ui::TypeStyle::rendering` gives a role its
+  own `TextRendering`; `Typography::with_device_rendering(scale)` fills every
+  role from `TextRendering::for_device`, so captions can be fitted to the
+  grid while headings keep their outlines. Switching rendering drops no
+  cache: curves are keyed by gamma and contrast, masks by hinting and
+  darkening. Nothing applies it by default.
+- `TextRendering::for_device(size_px, scale)`: an opt-in starting point for
+  hinting and stem darkening by device pixel size.
+- **Experimental: vector text for game layers, `game::vector`.** A layer's
+  text drawn by the GPU from its glyph outlines (the Slug algorithm, whose
+  patent was dedicated to the public domain in March 2026), so it stays
+  sharp on a window that is warped, turned or zoomed. `VectorText` holds the
+  outlines as banded quadratic curves and the glyphs placed
+  (`push_layout` takes a `TextLayout`); `vector_wgsl()` is the shader and
+  `VectorText::sample` its fragment stage in Rust. `Layer::vector_text` and
+  `GpuDraw::VectorText` hand it to the host with the layer's own mesh. As
+  with the rest of the game crate, liminalkit links no GPU for it; the
+  shader is validated, and run on a real adapter against the Rust reference,
+  from `liminalkit-gpu`'s tests. Measured against the exact-area rasterizer
+  on the test face: straight edges match, a glyph's ink is within 6% at
+  12 px and 0.5% at 48 px. The CPU compositor does not draw it, and no host
+  in this repository does yet.
+- `Face::quadratics` and `sfnt::Outline::quadratics`: a glyph's outline as
+  the quadratic curves the font stores.
+- `effects::glyph::GlyphAtlas::resize`.
+- **Dispersion.** `SurfaceMaterial::dispersion(pixels)`: a refracting
+  backdrop bends blue further than red along its rim, the colour fringe of
+  thick glass. In the CPU kernel (`shade::backdrop_fringe_at`,
+  `shade::fringed`) and in `effects.wgsl`, equal on the one adapter tried.
+  It rides in a spare slot of the instance block (`border[3]`), so the
+  block's size and layout are unchanged.
+- `gpu::render_offscreen(buffer, frame)`: a recorded frame drawn by the
+  shaders with no window and read back, for screenshots and checks.
+- `Typesetter::note_ground`: a recorded surface says what colour it is, so
+  text over it is blended for that colour. `Ui` does this for every
+  material it records, which is what makes labels on GPU-drawn buttons
+  match the painted ones (they were blended for an unknown background and
+  came out up to 33 levels of 255 off at their edges).
+  `Materials::is_recording`.
+- `Face::cap_height` and `Face::x_height`, measured from the glyphs.
+- `cargo run -p liminalkit --example type_lab`: roles, both break modes, the
+  size ladder through both text paths, paints, figures, enlarged coverage and
+  cache statistics; `--png`, `--2x`, `--dark`, `--hinted`, `--recorded`, and
+  `--gpu` with the `gpu` feature.
+
+- **Experimental: surface materials and effects, as a new crate.**
+  `liminalkit-effects`, re-exported as `liminalkit::effects`. An application
+  asks for a surface by role (`MaterialRole::PrimaryButton`, `Sidebar`,
+  `StatusWarning`) and a `MaterialTheme` resolves it to a `SurfaceMaterial`,
+  following the control's hover, press and focus and the system's reduced
+  transparency and increased contrast. Thirty effects, one method each, listed
+  in `effects::catalog`: rounded surfaces, gradients, borders, raised, sunken
+  and inset looks, tints, specular edge, gloss, grain; Gaussian drop, contact
+  and inner shadows, glow, elevation; focus ring, sliding selection, hover,
+  press, ripple, disabled, shimmer, stripes, pulse; backdrop blur, frosted
+  glass, scrim, refraction, edge fade. Drawn by CPU kernels that are checked
+  pixel for pixel against one scalar specification, `effects::shade::pixel`.
+  `cargo run -p liminalkit-effects --example effects_sheet` renders them all.
+- `liminalkit::ui::Materials` and `Ui::with_materials`: a screen that keeps a
+  `Materials` has its buttons, tabs, text fields, menus, popups and tooltips
+  drawn as materials. Without one, every control looks as it did.
+  `Ui::material`, `Ui::paint_material` and `Ui::material_button` (which
+  animates between looks through a caller-owned `Interact`) draw them
+  directly.
+- With materials, `badge`, `checkbox`, `toggle`, `text_button`, `segmented`
+  and `pill` draw as materials too, in the colours the caller gave them.
+  `MaterialTheme::control` and `MaterialTheme::well` give a theme's raised
+  and recessed looks in any colours.
+- **Experimental: a wgpu presenter, as a new crate.** `liminalkit-gpu`,
+  re-exported as `liminalkit::gpu` behind the `gpu` feature (wgpu 30; Rust
+  1.87). `App::run_with_presenter(config, gpu::presenter_or_software())`
+  draws materials on the GPU from the reference shader in
+  `effects::gpu`, and everything else from the CPU-painted frame as a
+  texture. Compared with the CPU kernels on six adapter and backend
+  combinations on one Windows machine: within one level of 255. With
+  `WindowConfig::transparent(true)` the window is see-through where the
+  frame is left clear; seen working on Windows 11 with DX12, unverified on
+  macOS and Linux.
+- `effects::frame::EffectFrame` records a frame's effects in drawing order for
+  such a presenter, lifting already-painted pixels into tiles so one content
+  texture stays correct; `EffectFrame::composite` is its CPU statement.
+  `Presenter::present_frame` and `Presenter::see_through`,
+  `PixelApp::on_presenter` and `PixelApp::effects` carry it, all with
+  defaults. `Context::see_through` tells a screen its clear pixels show
+  through.
+- **Experimental: the system's own materials**, in `liminalkit::native`.
+  `NativeControls::materials()` gives a `NativeMaterials`: `set_backdrop`
+  (Mica and Acrylic on Windows 11, `NSVisualEffectView` on macOS, compositor
+  blur on Linux), `set_frame` (dark title bar, corners, border and caption
+  colours on Windows 11; dark appearance on macOS), `region` (vibrancy and,
+  on macOS 26, Liquid Glass behind a rectangle; blur regions on Linux), and
+  `support` for what the running system provides. Windows was exercised by
+  `native_materials --selftest` and seen under a GPU-presented sidebar; the
+  macOS and Linux backends compile for their targets and have not been run
+  on a Mac or on a compositor that blurs.
+- `PixelApp::on_appearance` and `Screen::on_appearance` deliver a
+  `SystemAppearance`: dark mode, accent colour, reduced motion, reduced
+  transparency, increased contrast. Read by `liminalkit::native`'s host on
+  Windows (tested), macOS (untested) and, with the new `portal` feature, from
+  the XDG desktop portal on Linux (untested on a desktop). An `App` with
+  materials applies it to them.
+- `App::materials`, `App::window_title`, `App::run_with_presenter`.
+- `material_lab` example: every role and effect, the theme's four strengths
+  on sliders, the system settings as switches; `--gpu` for the GPU presenter
+  and a system backdrop under the sidebar.
+- `Painter::over_row` composites a row of premultiplied pixels,
+  `Painter::read_row` reads one back, and `Painter::is_premultiplied` is
+  public.
+
+### Fixed
+
+- GSUB and GPOS extension lookups (types 7 and 9) are resolved to the lookups
+  they wrap. Noto Sans reaches part of its mark positioning through them, and
+  it was skipped without a word.
+- A recorded backdrop blurs what is painted just outside it. Its blur reads
+  a margin past its own bounds, and recording lifted only what was inside
+  them, so beside a painted edge a GPU frame was up to 27 levels of 255
+  from the same screen painted by the CPU.
+- A backdrop that blurs clear ground no longer panics: a blurred sample a
+  hair below zero made `effects::shade::saturate` clamp to an upper bound
+  under its lower one.
+- ZERO WIDTH SPACE and SOFT HYPHEN draw nothing, where they drew the face's
+  missing-glyph box or a hyphen.
+- A line no longer breaks between a Thai consonant and a vowel written after
+  it (ะ า ำ), before ๆ or ฯ, or after a vowel written before its consonant
+  (เ แ โ ใ ไ). `text::wrap` follows the same rule. Where Thai words end is
+  still not known without a dictionary.
+
+### Changed
+
+- The windowing host tells applications they are exiting, and drops their
+  windows, while the event loop is still running, not after it returns.
+  `PixelApp::on_exit` is still called exactly once.
+- `liminalkit::game::anim` and `liminalkit::game::geom` now live in
+  `liminalkit-effects` and are re-exported from the game crate under the same
+  paths. They are the same types; no application code changes.
 
 ## 0.5.0 (unreleased)
 

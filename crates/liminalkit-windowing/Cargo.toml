@@ -13,6 +13,8 @@ categories = ["gui"]
 [dependencies]
 liminalkit-raster = { workspace = true }
 liminalkit-shell = { workspace = true }
+# `EffectFrame`, which a GPU presenter is handed: the std-only core.
+liminalkit-effects = { workspace = true }
 winit = { workspace = true }
 softbuffer = { workspace = true }
 accesskit_winit = { version = "0.34", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"], optional = true }

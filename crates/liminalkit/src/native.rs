@@ -1,7 +1,7 @@
 //! Native controls, with a drawn stand-in.
 //!
 //! Everything in [`liminalkit_native`] is re-exported here. The functions
-//! below are the short road for a [`Screen`](crate::Screen): each takes the
+//! below are the short road for a [`Screen`]: each takes the
 //! rectangle a drawn control would take, and either places the platform's
 //! control there or draws liminalkit's own, returning the same answer either
 //! way. A screen written with them is a complete liminalkit GUI on every
@@ -43,7 +43,7 @@
 //! Combos and text fields have no one-line drawn equivalent — liminalkit's
 //! [`Dropdown`](crate::ui::Dropdown) and
 //! [`TextFieldState`](crate::ui::TextFieldState) keep state the caller owns —
-//! so a screen branches on [`NativeControls::is_native`] for those, reading
+//! so a screen branches on [`NativeControls::is_native`](liminalkit_native::NativeControls::is_native) for those, reading
 //! and writing the same `selected` and `text` in both branches.
 
 pub use liminalkit_native::*;

@@ -11,6 +11,7 @@ pub mod focus;
 pub mod form;
 pub mod layout;
 pub mod list;
+pub mod material;
 pub mod menu;
 pub mod overlay;
 pub mod palette;
@@ -20,6 +21,7 @@ pub mod semantics;
 pub mod textarea;
 pub mod toast;
 pub mod tooltip;
+pub mod typeset;
 pub mod widget;
 
 pub use chrome::ButtonStyle;
@@ -32,6 +34,7 @@ pub use layout::{
     place, stack_lengths, vstack, Anchor, Flow, Insets, Length,
 };
 pub use list::{ScrollList, ScrollState};
+pub use material::{Drawn, Materials};
 pub use menu::Menu;
 pub use overlay::{Overlay, OverlayOutcome, Placement};
 pub use palette::{Appearance, OperationalPalette};
@@ -43,6 +46,7 @@ pub use toast::{
 };
 pub use tooltip::Tooltip;
 pub use tooltip::TooltipStyle;
+pub use typeset::{TextRole, TypeStyle, Typography};
 pub use widget::{
     column_widths, navigate, scrollbar_thumb, Cell, CellAppearance, Column, Row, TableOutcome,
     TableState, TextFieldState, Theme, Ui, Width, MIN_THUMB,

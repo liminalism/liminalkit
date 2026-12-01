@@ -82,11 +82,13 @@ impl Tooltip {
         }
         let rect = Rect::new(x, y, w, h);
         ui.painter.push_clip(bounds);
-        ui.painter
-            .shadow_rect(rect, ui.px(2), ui.px(3), 0x101010, 40);
-        ui.painter.fill_rect(rect, style.fill);
-        ui.painter
-            .stroke_rect(rect, ui.scale.hairline(), style.edge);
+        if !ui.lifted(rect, ui.px(4), style.fill, style.edge, 2.0) {
+            ui.painter
+                .shadow_rect(rect, ui.px(2), ui.px(3), 0x101010, 40);
+            ui.painter.fill_rect(rect, style.fill);
+            ui.painter
+                .stroke_rect(rect, ui.scale.hairline(), style.edge);
+        }
         let inner = rect.inset(padding);
         let mut cy = inner.y;
         for (line_h, text_style, colour, text) in rows {

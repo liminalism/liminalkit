@@ -64,6 +64,14 @@ pub const fn style(size: f32) -> TextStyle {
     TextStyle::new(LATIN, size)
 }
 
+/// American English hyphenation patterns and exception words, for
+/// `liminalkit_text::typeset::Hyphenator::from_patterns`: TeX's
+/// `hyph-en-us`, unmodified. `hyphenation/README.md` says where they are
+/// from and under what notice.
+pub const EN_US_PATTERNS: &str = include_str!("../hyphenation/hyph-en-us.pat.txt");
+/// See [`EN_US_PATTERNS`].
+pub const EN_US_EXCEPTIONS: &str = include_str!("../hyphenation/hyph-en-us.hyp.txt");
+
 #[cfg(test)]
 mod tests {
     use super::*;

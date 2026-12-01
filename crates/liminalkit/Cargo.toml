@@ -14,11 +14,13 @@ readme = "../../README.md"
 liminalkit-raster = { workspace = true }
 liminalkit-text = { workspace = true }
 liminalkit-shell = { workspace = true }
+liminalkit-effects = { workspace = true, features = ["raster"] }
 liminalkit-ui = { workspace = true }
 liminalkit-windowing = { workspace = true }
 liminalkit-kms = { workspace = true, optional = true }
 liminalkit-native = { workspace = true, optional = true }
 liminalkit-game = { workspace = true, optional = true }
+liminalkit-gpu = { workspace = true, optional = true }
 accesskit = { version = "0.25", optional = true }
 
 [dev-dependencies]
@@ -34,12 +36,18 @@ kms = ["dep:liminalkit-kms"]
 # Operating-system controls inside a liminalkit window, as
 # `liminalkit::native`: Win32 controls on Windows, drawn ones elsewhere.
 native = ["dep:liminalkit-native"]
+# With `native`, on Linux: the system's appearance from the XDG desktop portal.
+portal = ["native", "liminalkit-native/portal"]
 # Unicode bidirectional reordering and bracket mirroring for right-to-left
 # text in labels, through the `unicode-bidi` crate.
 bidi = ["liminalkit-text/bidi"]
 # EXPERIMENTAL game UI over a rendered scene, as `liminalkit::game`: layers,
 # animation, effects, notifications and windows that conform to a planet.
 game = ["dep:liminalkit-game"]
+# EXPERIMENTAL wgpu presenter, as `liminalkit::gpu`: material effects drawn
+# on the GPU, and a see-through window where the platform allows one. Brings
+# in wgpu, and needs Rust 1.87.
+gpu = ["dep:liminalkit-gpu"]
 
 [[example]]
 name = "planet"

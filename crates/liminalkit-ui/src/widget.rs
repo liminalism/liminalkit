@@ -52,10 +52,22 @@
 
 use std::borrow::Cow;
 
+use liminalkit_effects::theme::{Interaction, MaterialRole};
+
+use crate::material::Look;
 use liminalkit_raster::{Painter, RasterKernel, Rect};
 use liminalkit_shell::{Input, KeyInput, Scale};
 use liminalkit_text::{Align, FaceId, TextCache, TextStyle};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
+
+/// A fact about a control as an amount: 1 if it holds, 0 if not.
+fn unit(on: bool) -> f32 {
+    if on {
+        1.0
+    } else {
+        0.0
+    }
+}
 
 /// Colours and sizes, in one place so a screen does not invent its own.
 #[derive(Debug, Clone, Copy)]
@@ -138,6 +150,12 @@ pub struct Ui<'a> {
     /// Draw rounded surfaces anti-aliased ([`Ui::set_smooth_edges`]).
     smooth_edges: bool,
     focus: Option<&'a mut crate::Focus>,
+    /// Draw the standard controls as materials ([`Ui::with_materials`]).
+    pub(crate) materials: Option<&'a mut crate::Materials>,
+    /// The style of each [`TextRole`](crate::TextRole), in device pixels.
+    /// Derived from the theme's two styles unless
+    /// [`Ui::with_typography`] set another.
+    pub typography: crate::Typography,
     #[cfg(feature = "accessibility")]
     pub(crate) semantics: Option<&'a mut crate::semantics::Semantics>,
 }
@@ -153,6 +171,8 @@ impl<'a> Ui<'a> {
     ) -> Ui<'a> {
         theme.body.size *= scale.0;
         theme.heading.size *= scale.0;
+        // What last frame's recorded surfaces said was under its text.
+        text.typesetter().clear_grounds();
         Ui {
             painter,
             text,
@@ -162,6 +182,8 @@ impl<'a> Ui<'a> {
             kernel,
             smooth_edges: false,
             focus: None,
+            materials: None,
+            typography: crate::Typography::from_styles(theme.body, theme.heading),
             #[cfg(feature = "accessibility")]
             semantics: None,
         }
@@ -347,6 +369,17 @@ impl<'a> Ui<'a> {
         );
         let pressed = self.input.pressing(area);
         let hovered = self.input.hovering(area);
+        if self.has_materials() {
+            let interaction = Interaction {
+                hover: unit(hovered),
+                press: unit(pressed),
+                focus: unit(focused),
+                ..Interaction::REST
+            };
+            let drawn = self.material(area, MaterialRole::SecondaryButton, &interaction);
+            self.label(drawn.place(area), label, drawn.text, Align::Centre);
+            return self.input.take_click(area) || (focused && self.activated_by_key());
+        }
         let fill = if pressed {
             self.theme.selection
         } else if hovered {
@@ -370,12 +403,7 @@ impl<'a> Ui<'a> {
             },
         );
         self.label(area, label, self.theme.text, Align::Centre);
-        self.input.take_click(area)
-            || (focused
-                && self.input.consume_keys(|keys| {
-                    keys.iter()
-                        .any(|key| matches!(key, KeyInput::Enter | KeyInput::Character(' ')))
-                }))
+        self.input.take_click(area) || (focused && self.activated_by_key())
     }
 
     /// A row of tabs. Returns true if the selection changed.
@@ -395,20 +423,7 @@ impl<'a> Ui<'a> {
         for (index, label) in labels.iter().enumerate() {
             let tab = Rect::new(area.x + width * index as i32, area.y, width, area.h);
             let active = index == *selected;
-            let fill = if active {
-                self.theme.selection
-            } else if self.input.hovering(tab) {
-                self.theme.hover
-            } else {
-                self.theme.panel
-            };
-            self.rounded(
-                tab.inset(self.px(2)),
-                self.px(self.theme.corner_radius),
-                self.px(self.theme.border_width),
-                fill,
-                self.theme.panel_edge,
-            );
+            self.tab_surface(tab, active);
             let colour = if active {
                 self.theme.text
             } else {
@@ -421,6 +436,38 @@ impl<'a> Ui<'a> {
             }
         }
         changed
+    }
+
+    /// The surface behind one tab.
+    fn tab_surface(&mut self, tab: Rect, active: bool) {
+        let hovered = self.input.hovering(tab);
+        let surface = tab.inset(self.px(2));
+        if self.has_materials() {
+            // The chosen tab is a surface; the others are bare labels that
+            // gain one under the pointer.
+            if active || hovered {
+                let interaction = Interaction {
+                    hover: unit(hovered),
+                    ..Interaction::REST
+                };
+                self.material(surface, MaterialRole::Selected, &interaction);
+            }
+            return;
+        }
+        let fill = if active {
+            self.theme.selection
+        } else if hovered {
+            self.theme.hover
+        } else {
+            self.theme.panel
+        };
+        self.rounded(
+            surface,
+            self.px(self.theme.corner_radius),
+            self.px(self.theme.border_width),
+            fill,
+            self.theme.panel_edge,
+        );
     }
 
     /// A horizontal bar, for a share of a total.
@@ -439,13 +486,16 @@ impl<'a> Ui<'a> {
     /// A compact status label with a quiet tinted surface.
     pub fn badge(&mut self, area: Rect, label: &str, text: u32, fill: u32, edge: u32) {
         let badge = area.inset(self.px(4));
-        self.rounded(
-            badge,
-            self.px((self.theme.corner_radius - 1).max(0)),
-            self.px(self.theme.border_width),
-            fill,
-            edge,
-        );
+        // As a material a badge is a pill: its ends fully rounded.
+        if !self.styled(badge, Some(badge.h), fill, edge, Look::Flat, false) {
+            self.rounded(
+                badge,
+                self.px((self.theme.corner_radius - 1).max(0)),
+                self.px(self.theme.border_width),
+                fill,
+                edge,
+            );
+        }
         self.label(badge.inset(self.px(4)), label, text, Align::Centre);
     }
 
@@ -1994,21 +2044,29 @@ impl Ui<'_> {
             );
         }
         let theme = self.theme;
-        self.rounded(
-            area,
-            self.px(theme.corner_radius),
-            if focused {
-                self.px(theme.focus_width)
-            } else {
-                self.px(theme.border_width)
-            },
-            theme.background,
-            if focused {
-                theme.accent
-            } else {
-                theme.panel_edge
-            },
-        );
+        if self.has_materials() {
+            let interaction = Interaction {
+                focus: unit(focused),
+                ..Interaction::REST
+            };
+            self.material(area, MaterialRole::Input, &interaction);
+        } else {
+            self.rounded(
+                area,
+                self.px(theme.corner_radius),
+                if focused {
+                    self.px(theme.focus_width)
+                } else {
+                    self.px(theme.border_width)
+                },
+                theme.background,
+                if focused {
+                    theme.accent
+                } else {
+                    theme.panel_edge
+                },
+            );
+        }
 
         let inner = area.inset(self.px(theme.padding / 2));
         if masked {

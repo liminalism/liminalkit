@@ -402,6 +402,28 @@ pub trait PixelApp {
     /// switch light/dark colours without polling.
     fn on_theme(&mut self, _dark: bool) {}
 
+    /// The window's presenter is ready: how frames reach the screen, and
+    /// whether clear pixels of a premultiplied frame are see-through.
+    /// Called once per window, before its first frame. An application that
+    /// records effects for a GPU ([`PixelApp::effects`]) starts doing so
+    /// when `backend` is [`PresenterBackend::Gpu`](liminalkit_shell::PresenterBackend::Gpu).
+    fn on_presenter(&mut self, _backend: liminalkit_shell::PresenterBackend, _see_through: bool) {}
+
+    /// The effects recorded while rendering the frame just drawn, for a GPU
+    /// presenter to draw under and around it; `None` when everything was
+    /// painted into the buffer. Asked for after every [`PixelApp::render`].
+    fn effects(&self) -> Option<&liminalkit_effects::frame::EffectFrame> {
+        None
+    }
+
+    /// What the person has asked of their system, when something has read
+    /// it: dark mode, the accent colour, reduced motion, reduced
+    /// transparency and increased contrast. The plain host knows only light
+    /// or dark and reports that through [`PixelApp::on_theme`], never
+    /// through this; `liminalkit-native` reads the rest and calls this at
+    /// start-up and whenever the person changes a setting.
+    fn on_appearance(&mut self, _appearance: &liminalkit_shell::SystemAppearance) {}
+
     /// The application's semantic tree for assistive technology, or `None`
     /// for an application that has none.
     ///
@@ -480,6 +502,16 @@ pub struct WindowConfig {
     /// default. Wayland and macOS take an application's icon from its
     /// desktop entry and app bundle, so there it is ignored.
     pub icon: Option<WindowIcon>,
+    /// Ask the system for a window whose clear pixels show what is behind
+    /// it. Needed for a system material under drawn content; it shows only
+    /// with a presenter that is [see-through](liminalkit_shell::Presenter::see_through),
+    /// and the default software presenter is not.
+    ///
+    /// On Windows such a window has no surface for the software presenter
+    /// to draw into at all: set this only together with a presenter that
+    /// draws through a composition swapchain (`liminalkit-gpu`). The host
+    /// reports the mismatch through [`PixelApp::on_host_error`].
+    pub transparent: bool,
 }
 
 /// Where a window's icon comes from.
@@ -515,11 +547,18 @@ impl WindowConfig {
             activation_token: None,
             app_id: None,
             icon: None,
+            transparent: false,
         }
     }
 
     pub fn icon(mut self, icon: WindowIcon) -> WindowConfig {
         self.icon = Some(icon);
+        self
+    }
+
+    /// See [`WindowConfig::transparent`].
+    pub fn transparent(mut self, transparent: bool) -> WindowConfig {
+        self.transparent = transparent;
         self
     }
 
@@ -765,7 +804,13 @@ impl Slot {
         } else {
             window.set_ime_allowed(false);
         }
-        if let Err(error) = native.surface.presenter.present(&self.buffer) {
+        let presenter = &mut native.surface.presenter;
+        // Recorded effects are only for a presenter that draws them.
+        let effects = match presenter.backend() {
+            liminalkit_shell::PresenterBackend::Gpu => self.app.effects(),
+            liminalkit_shell::PresenterBackend::Software => None,
+        };
+        if let Err(error) = presenter.present_frame(&self.buffer, effects) {
             self.app.on_host_error(&error.to_string());
             return;
         }
@@ -861,9 +906,19 @@ impl Shell {
         let mut attributes = Window::default_attributes()
             .with_title(slot.config.title.clone())
             .with_resizable(slot.config.resizable)
+            .with_transparent(slot.config.transparent)
             .with_inner_size(LogicalSize::new(slot.config.width, slot.config.height));
         if let (Some(w), Some(h)) = (slot.config.min_width, slot.config.min_height) {
             attributes = attributes.with_min_inner_size(LogicalSize::new(w, h));
+        }
+        #[cfg(target_os = "windows")]
+        if slot.config.transparent {
+            // A window's GDI surface (its redirection bitmap) is opaque and
+            // lies under a composition swapchain, so clear pixels of the
+            // swapchain showed it, white, and not the backdrop. Without it
+            // they show the system's material. Seen on Windows 11 26300.
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes = attributes.with_no_redirection_bitmap(true);
         }
         #[cfg(target_os = "linux")]
         if let Some(token) = &slot.config.activation_token {
@@ -937,6 +992,17 @@ impl Shell {
         };
         slot.scale = Scale::new(window.scale_factor());
         slot.app.on_scale(slot.scale);
+        slot.app
+            .on_presenter(presenter.backend(), presenter.see_through());
+        if cfg!(target_os = "windows")
+            && slot.config.transparent
+            && presenter.backend() == liminalkit_shell::PresenterBackend::Software
+        {
+            slot.app.on_host_error(
+                "a transparent window on Windows has no surface for the software presenter: \
+                 nothing will be drawn; use a GPU presenter or an opaque window",
+            );
+        }
         if let Some(theme) = window.theme() {
             slot.app.on_theme(theme == WinitTheme::Dark);
         }
@@ -1435,6 +1501,12 @@ impl ApplicationHandler<Host> for Shell {
         for slot in &mut self.slots {
             slot.timer.flush();
         }
+        // Applications and their windows go now, while the loop and its
+        // connection to the display still exist: an application's `on_exit`
+        // may release things that live on that connection (a Wayland object
+        // made on winit's display is undefined behaviour to drop after it).
+        finish_host(self);
+        self.slots.clear();
     }
 
     fn window_event(
@@ -1775,6 +1847,9 @@ pub fn run_window_service(
     Ok(())
 }
 
+/// Tell every remaining application the host is done. Called from
+/// `exiting`, which then drops the slots, and again after the loop returns
+/// for a loop that failed before it got that far.
 fn finish_host(shell: &mut Shell) {
     for slot in &mut shell.slots {
         if let Some(error) = shell.failure.as_deref() {

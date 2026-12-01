@@ -297,8 +297,16 @@ impl<'a> Painter<'a> {
         Some((start as usize, &mut self.buffer.pixels[left..left + count]))
     }
 
-    /// Whether this painter stores premultiplied alpha in the top byte.
-    pub(crate) fn is_premultiplied(&self) -> bool {
+    /// One whole row of the buffer, unclipped. `y` must be inside it.
+    pub(crate) fn row(&self, y: i32) -> &[u32] {
+        let width = self.buffer.width as usize;
+        let left = y as usize * width;
+        &self.buffer.pixels[left..left + width]
+    }
+
+    /// Whether this painter stores premultiplied alpha in the top byte
+    /// ([`Painter::new_premultiplied`]) rather than XRGB.
+    pub fn is_premultiplied(&self) -> bool {
         self.premultiplied
     }
 

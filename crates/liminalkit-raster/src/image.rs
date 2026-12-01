@@ -297,6 +297,34 @@ impl Painter<'_> {
         }
     }
 
+    /// Composite a row of premultiplied `0xAARRGGBB` pixels, left to right
+    /// from `(x, y)`: how a surface whose colour changes from pixel to pixel
+    /// (a gradient with a lit edge, a soft shadow) lands on the frame.
+    /// Source-over, into either kind of painter; the clip cuts the ends.
+    pub fn over_row(&mut self, x: i32, y: i32, source: &[u32]) {
+        let xrgb = !self.is_premultiplied();
+        let Some((skip, dest)) = self.clipped_run(x, y, source.len()) else {
+            return;
+        };
+        over_span(dest, &source[skip..skip + dest.len()], xrgb);
+    }
+
+    /// Copy the row of pixels starting at `(x, y)` into `out`, as stored
+    /// (XRGB, or premultiplied ARGB on a premultiplied painter): what a blur
+    /// of the frame so far reads. Ignores the clip, which confines writes,
+    /// not reads; a pixel outside the buffer repeats the nearest one inside.
+    /// Leaves `out` untouched when the buffer has no pixels.
+    pub fn read_row(&self, x: i32, y: i32, out: &mut [u32]) {
+        let (w, h) = (self.width(), self.height());
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let row = self.row(y.clamp(0, h - 1));
+        for (i, out) in out.iter_mut().enumerate() {
+            *out = row[(x + i as i32).clamp(0, w - 1) as usize];
+        }
+    }
+
     /// Fill `rect` with a linear gradient between two `0xRRGGBB` colours,
     /// computed per row (vertical) or once per column and copied (horizontal):
     /// a full-screen gradient costs about what a full-screen fill does.
@@ -437,6 +465,37 @@ fn resample(bitmap: &Bitmap, src: [f64; 4], dst: [u32; 4], stride: u32, out: &mu
 mod tests {
     use super::*;
     use crate::bitmap::argb;
+
+    #[test]
+    fn a_premultiplied_row_is_composited_inside_the_clip() {
+        let mut buffer = WindowBuffer::new(6, 2);
+        let mut painter = Painter::new(&mut buffer);
+        painter.clear(0x000000);
+        painter.push_clip(Rect::new(1, 0, 3, 1));
+        // Opaque white, half white, nothing, opaque white, opaque white.
+        let row = [0xffff_ffff, 0x8080_8080, 0, 0xffff_ffff, 0xffff_ffff];
+        painter.over_row(0, 0, &row);
+        painter.over_row(0, 1, &row);
+        painter.pop_clip();
+        assert_eq!(buffer.pixels[..6], [0, 0x808080, 0, 0xffffff, 0, 0]);
+        assert_eq!(buffer.pixels[6..], [0; 6], "the row outside the clip");
+    }
+
+    #[test]
+    fn reading_a_row_repeats_the_edge_pixels() {
+        let mut buffer = WindowBuffer::new(3, 2);
+        buffer.pixels.copy_from_slice(&[1, 2, 3, 4, 5, 6]);
+        let painter = Painter::new(&mut buffer);
+        let mut out = [0_u32; 5];
+        painter.read_row(-1, 1, &mut out);
+        assert_eq!(out, [4, 4, 5, 6, 6]);
+        painter.read_row(0, 9, &mut out[..3]);
+        assert_eq!(
+            out[..3],
+            [4, 5, 6],
+            "a row below the buffer is the last row"
+        );
+    }
 
     fn checker(size: u32) -> Bitmap {
         let mut b = Bitmap::new(size, size);

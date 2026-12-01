@@ -173,15 +173,18 @@ impl Dropdown {
         let rect = open.rect(bounds, row_h);
 
         ui.painter.push_clip(bounds);
-        ui.painter
-            .shadow_rect(rect, ui.px(2), ui.px(3), 0x0010_1010, 40);
-        ui.rounded(
-            rect,
-            ui.px(theme.corner_radius),
-            ui.px(theme.border_width),
-            theme.panel,
-            theme.panel_edge,
-        );
+        let radius = ui.px(theme.corner_radius);
+        if !ui.lifted(rect, radius, theme.panel, theme.panel_edge, 3.0) {
+            ui.painter
+                .shadow_rect(rect, ui.px(2), ui.px(3), 0x0010_1010, 40);
+            ui.rounded(
+                rect,
+                radius,
+                ui.px(theme.border_width),
+                theme.panel,
+                theme.panel_edge,
+            );
+        }
 
         for (index, label) in open.options.iter().enumerate() {
             let row = Rect::new(rect.x, rect.y + row_h * index as i32, rect.w, row_h);

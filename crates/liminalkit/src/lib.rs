@@ -61,6 +61,10 @@
 //! logical layout. [`ui::Theme`]'s sizes are logical; its font styles are
 //! converted by [`ui::Ui::new`].
 
+/// EXPERIMENTAL surface materials and effects: lit surfaces, shadows,
+/// tinted labels, focus rings, transitions and backdrop blur, by role.
+/// A screen draws its controls with them through [`ui::Materials`].
+pub use liminalkit_effects as effects;
 pub use liminalkit_raster as raster;
 pub use liminalkit_shell as shell;
 pub use liminalkit_text as text;
@@ -78,6 +82,16 @@ pub use liminalkit_kms as kms;
 #[cfg(feature = "game")]
 pub use liminalkit_game as game;
 
+/// **EXPERIMENTAL.** A wgpu presenter: the `liminalkit-gpu` crate. The
+/// painted frame goes to the window as a texture, an [`App`] with
+/// [`ui::Materials`] has its surfaces, shadows and backdrops drawn on the
+/// GPU instead of painted, and a window made
+/// [transparent](windowing::WindowConfig::transparent) can show the desktop
+/// through what is left clear. Pass [`gpu::presenter_or_software`] to
+/// [`windowing::run_app_with_presenter`].
+#[cfg(feature = "gpu")]
+pub use liminalkit_gpu as gpu;
+
 /// Operating-system controls inside a liminalkit window: the
 /// `liminalkit-native` crate, plus controls that are native where the
 /// platform has them and drawn by [`ui::Ui`] where it does not.
@@ -93,11 +107,13 @@ pub mod prelude {
     pub use crate::app::{run, App, Context, Screen};
     pub use crate::raster::{Painter, RasterKernel, Rect, WindowBuffer};
     pub use crate::shell::{Input, KeyInput, Modifiers, MouseButton, Scale};
-    pub use crate::text::{Align, Face, FaceId, FontSet, TextCache, TextStyle};
+    pub use crate::text::{
+        Align, Face, FaceId, FontFeatures, FontSet, TextCache, TextPaint, TextStyle,
+    };
     pub use crate::ui::{
         centre, hstack, place, vstack, Anchor, ButtonStyle, Drag, Dropdown, Flow, Focus, Insets,
-        Length, Menu, Overlay, ScrollState, TableState, TextAreaState, TextFieldState, Theme,
-        Tooltip, Ui,
+        Length, Menu, Overlay, ScrollState, TableState, TextAreaState, TextFieldState, TextRole,
+        Theme, Tooltip, Typography, Ui,
     };
     pub use crate::windowing::{
         run_app, run_windows, CursorShape, PixelApp, Waker, WindowConfig, WindowRequest,

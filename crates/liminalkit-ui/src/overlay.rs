@@ -221,15 +221,18 @@ impl Overlay {
         if open.modal {
             ui.painter.blend_rect(bounds, theme.background, 150);
         }
-        ui.painter
-            .shadow_rect(rect, ui.px(3), ui.px(6), 0x0010_1010, 50);
-        ui.rounded(
-            rect,
-            ui.px(theme.corner_radius),
-            ui.px(theme.border_width),
-            theme.panel,
-            theme.panel_edge,
-        );
+        let radius = ui.px(theme.corner_radius);
+        if !ui.lifted(rect, radius, theme.panel, theme.panel_edge, 4.0) {
+            ui.painter
+                .shadow_rect(rect, ui.px(3), ui.px(6), 0x0010_1010, 50);
+            ui.rounded(
+                rect,
+                radius,
+                ui.px(theme.border_width),
+                theme.panel,
+                theme.panel_edge,
+            );
+        }
         let mut inner = rect.inset(ui.px(theme.padding));
         if open.modal && !title.is_empty() {
             let title_h = ui.text.line_height(theme.heading);

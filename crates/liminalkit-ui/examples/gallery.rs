@@ -1,14 +1,18 @@
-//! Every widget once, rendered headlessly to `target/gallery.png`.
+//! Every widget once, rendered headlessly to `target/gallery.png`, and the
+//! controls again as materials to `target/gallery-materials.png`.
 //!
 //! ```sh
 //! cargo run -p liminalkit-ui --example gallery
 //! ```
 
+use liminalkit_effects::theme::{Interaction, MaterialRole, MaterialTheme};
 use liminalkit_raster::{png, Painter, RasterKernel, Rect, WindowBuffer};
 use liminalkit_shell::{Input, Scale};
 use liminalkit_test_fonts::{set, LATIN};
 use liminalkit_text::{Align, TextCache, TextStyle};
-use liminalkit_ui::{ButtonStyle, ScrollState, Theme, Tooltip, TooltipStyle, Ui};
+use liminalkit_ui::{
+    ButtonStyle, Materials, ScrollState, TextFieldState, Theme, Tooltip, TooltipStyle, Ui,
+};
 
 fn main() {
     let scale = std::env::args()
@@ -266,4 +270,191 @@ fn main() {
     let path = format!("target/gallery@{scale}x.png");
     png::write(&path, &buffer).expect("write png");
     println!("wrote {path} ({}×{})", buffer.width, buffer.height);
+
+    for (name, theme) in [("", MaterialTheme::LIGHT), ("-dark", MaterialTheme::DARK)] {
+        let buffer = materials_page(theme, s);
+        let path = format!("target/gallery-materials{name}@{scale}x.png");
+        png::write(&path, &buffer).expect("write png");
+        println!("wrote {path} ({}×{})", buffer.width, buffer.height);
+    }
+}
+
+/// The standard controls drawn as materials: the same calls a screen makes,
+/// with a `Materials` given to the frame.
+fn materials_page(theme: MaterialTheme, s: Scale) -> WindowBuffer {
+    let mut buffer = WindowBuffer::new(s.px(720) as u32, s.px(360) as u32);
+    let mut text = TextCache::new(set());
+    let mut kernel = RasterKernel::new();
+    let mut input = Input::new();
+    input.cursor_moved(s.f(190.0), s.f(46.0)); // hover the second button
+    let mut materials = Materials::new(theme);
+    let body = TextStyle::new(LATIN, 13.0);
+    let heading = TextStyle::new(LATIN, 17.0);
+    let ui_theme = materials.ui_theme(body, heading);
+    let mut tabs = 0usize;
+    let mut note = TextFieldState::with_text("Gel manicure, 60 min");
+    let (mut reminders, mut walk_ins, mut deposit) = (true, false, true);
+    let mut tip = Tooltip::new();
+
+    let mut ui = Ui::new(
+        Painter::new(&mut buffer),
+        &mut text,
+        &mut input,
+        ui_theme,
+        s,
+        &mut kernel,
+    )
+    .with_materials(&mut materials);
+    let page = ui.painter.bounds();
+    ui.painter.clear(ui.theme.background);
+    let (side, main) = page.split_left(s.px(150));
+
+    // A sidebar over a block of colour, to show what it lets through.
+    let accent = ui.theme.accent;
+    ui.painter
+        .fill_rect(Rect::new(side.x, side.y, side.w, s.px(70)), accent);
+    ui.material(side, MaterialRole::Sidebar, &Interaction::REST);
+    ui.heading(Rect::new(s.px(14), s.px(12), s.px(120), s.px(26)), "Salon");
+    let rows = ["Schedule", "Expenses", "Clients"];
+    for (index, name) in rows.iter().enumerate() {
+        let row = Rect::new(
+            s.px(8),
+            s.px(46) + s.px(30) * index as i32,
+            s.px(134),
+            s.px(28),
+        );
+        if index == 0 {
+            ui.material(row, MaterialRole::Selected, &Interaction::REST);
+        }
+        let ink = ui.theme.text;
+        ui.label(row.inset(s.px(8)), name, ink, Align::Left);
+    }
+
+    // The page itself is a card on the window's ground.
+    let card = main.inset(s.px(14));
+    ui.flat_panel(card, ui.theme.panel, ui.theme.panel_edge, true);
+    let inner = card.inset(s.px(16));
+    let at = |x: i32, y: i32, w: i32, h: i32| {
+        Rect::new(inner.x + s.px(x), inner.y + s.px(y), s.px(w), s.px(h))
+    };
+
+    // Buttons: by role, then the plain `button` call.
+    let primary = ui.material(
+        at(0, 0, 118, 30),
+        MaterialRole::PrimaryButton,
+        &Interaction::REST,
+    );
+    ui.label(
+        at(0, 0, 118, 30),
+        "Add expense",
+        primary.text,
+        Align::Centre,
+    );
+    ui.button(at(128, 0, 84, 30), "Export");
+    let focused = Interaction {
+        focus: 1.0,
+        ..Interaction::REST
+    };
+    let danger = ui.material(
+        at(222, 0, 84, 30),
+        MaterialRole::DestructiveButton,
+        &focused,
+    );
+    ui.label(at(222, 0, 84, 30), "Delete", danger.text, Align::Centre);
+    let disabled = Interaction {
+        disabled: 1.0,
+        ..Interaction::REST
+    };
+    let off = ui.material(at(316, 0, 84, 30), MaterialRole::SecondaryButton, &disabled);
+    ui.label(at(316, 0, 84, 30), "Refund", off.text, Align::Centre);
+
+    // Tabs, a field, status labels.
+    ui.tabs(&mut tabs, at(0, 46, 270, 32), &["Today", "Week", "Month"]);
+    ui.text_field(&mut note, at(284, 48, 200, 28), "Note", true, false);
+    for (index, (role, label)) in [
+        (MaterialRole::StatusSuccess, "Paid"),
+        (MaterialRole::StatusWarning, "Pending"),
+        (MaterialRole::StatusError, "Overdue"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let cell = at(92 * index as i32, 94, 82, 24);
+        let drawn = ui.material(cell, role, &Interaction::REST);
+        ui.label(cell, label, drawn.text, Align::Centre);
+    }
+    let (good, good_soft, good_ink) = (ui.theme.good, ui.theme.good_soft, ui.theme.text);
+    ui.badge(at(284, 90, 96, 32), "Confirmed", good_ink, good_soft, good);
+
+    // Form controls.
+    ui.checkbox(at(0, 136, 170, 22), &mut reminders, "Send reminders");
+    ui.checkbox(at(0, 162, 170, 22), &mut walk_ins, "Accept walk-ins");
+    ui.toggle(at(190, 136, 190, 22), &mut deposit, "Require deposit");
+    ui.toggle(at(190, 162, 190, 22), &mut walk_ins, "Online booking");
+
+    // Chrome controls in the caller's own colours.
+    let chrome = ButtonStyle {
+        text: ui.theme.text,
+        text_active: 0xffffff,
+        fill: ui.theme.panel_alt,
+        fill_hover: ui.theme.hover,
+        fill_active: ui.theme.accent,
+        edge: ui.theme.panel_edge,
+        edge_active: ui.theme.accent,
+        radius: 6,
+    };
+    let small = ui.theme.body;
+    ui.segmented(
+        at(0, 200, 240, 28),
+        &["Day", "Week", "List"],
+        1,
+        small,
+        chrome,
+        6,
+    );
+    let (ink, soft, edge) = (ui.theme.accent, ui.theme.accent_soft, ui.theme.accent);
+    ui.pill(
+        at(256, 202, 110, 24),
+        "3 waiting",
+        small,
+        ink,
+        soft,
+        edge,
+        true,
+    );
+
+    // A floating panel, and a tooltip over everything.
+    let panel = at(350, 130, 150, 106);
+    ui.material(panel, MaterialRole::FloatingPanel, &Interaction::REST);
+    ui.heading(
+        Rect::new(panel.x + s.px(12), panel.y + s.px(8), s.px(126), s.px(24)),
+        "Panel",
+    );
+    let dim = ui.theme.text_dim;
+    ui.label(
+        Rect::new(panel.x + s.px(12), panel.y + s.px(36), s.px(130), s.px(20)),
+        "Blurred behind",
+        dim,
+        Align::Left,
+    );
+    tip.request(
+        s.px(330),
+        s.px(292),
+        vec![("Shadows are Gaussian".into(), small, ui.theme.text)],
+    );
+    let (fill, line) = (ui.theme.panel, ui.theme.panel_edge);
+    tip.draw(
+        &mut ui,
+        page,
+        TooltipStyle {
+            fill,
+            edge: line,
+            padding: 6,
+            max_width: 240,
+            offset: (12, 12),
+        },
+    );
+    ui.input.end_frame();
+    drop(ui);
+    buffer
 }

@@ -101,19 +101,55 @@ println!("cargo:rustc-link-arg-bins=/MANIFESTDEPENDENCY:type='win32' \
 
 This crate's own `build.rs` does that for its examples.
 
+## System materials and appearance
+
+**Experimental; on macOS and Linux untested on hardware.** The same handle
+reaches the materials the system draws:
+
+```rust
+let materials = controls.materials();
+materials.set_frame(FrameStyle { dark: Some(true), ..FrameStyle::default() });
+materials.set_backdrop(NativeMaterial::Window);            // Mica, vibrancy, blur
+// every frame it is wanted, in device pixels:
+materials.region(1, sidebar_rect, NativeMaterial::Sidebar, 0.0);
+if !materials.provides(NativeMaterial::Sidebar) {
+    // the system has none here: draw the application's own
+}
+```
+
+`materials.support()` says what the running system provides. A material lies
+behind the application's frame, so it shows only where the frame is clear:
+create the window with `WindowConfig::transparent(true)` and present with a
+see-through presenter (`liminalkit-gpu`). The frame's look needs neither.
+
+An application run under `controls.host(app)` is also told the system's accent
+colour and its reduced-motion, reduced-transparency and increased-contrast
+settings, through `PixelApp::on_appearance` (`Screen::on_appearance` with the
+facade), at start-up and whenever they change. On Linux that needs the
+`portal` feature, which talks to the XDG desktop portal through `zbus`.
+
+```sh
+cargo run -p liminalkit-native --example native_materials               # a window with a backdrop
+cargo run -p liminalkit-native --example native_materials -- --selftest # sets and reads back each attribute
+```
+
 ## Platforms
 
-| Platform | Native controls |
-|---|---|
-| Windows | Yes. |
-| macOS | Not yet; `is_native()` is `false` and the application draws. Planned through AppKit. |
-| Linux, others | No; `is_native()` is `false`. |
+| Platform | Native controls | System materials | Appearance settings |
+|---|---|---|---|
+| Windows | Yes. | Windows 11: frame look (build 22000), Mica and Acrylic backdrop (build 22621). No regions. | Yes. |
+| macOS | Not yet; `is_native()` is `false` and the application draws. Planned through AppKit. | `NSVisualEffectView` backdrop and regions; Liquid Glass regions on macOS 26. Untested on a Mac. | Yes. Untested on a Mac. |
+| Linux | No; `is_native()` is `false`. | Blur behind the window or regions of it, where the compositor offers `ext-background-effect-v1`, KWin's blur protocol, or KWin's X11 property. Untested on a compositor. | With the `portal` feature. Untested on a desktop. |
 
 ## Unsafe
 
 The rest of the workspace forbids `unsafe`. This crate denies it everywhere
-except `src/win.rs`, which is compiled on Windows only. Putting child
-controls into a window another library created means subclassing its window
-procedure and creating raw controls (`winsafe::gui` accepts only its own
-windows as parents), and Win32 offers neither safely. The invariants that
-code relies on are written at the top of that file.
+except `src/win.rs` and the three system-material backends
+(`src/win_material.rs`, `src/mac_material.rs`, `src/linux_material.rs`), each
+compiled only on its own system. Putting child controls into a window another
+library created means subclassing its window procedure and creating raw
+controls (`winsafe::gui` accepts only its own windows as parents), and Win32
+offers neither safely; the Desktop Window Manager, AppKit views on a window
+winit owns, and Wayland objects on winit's display are the same story. The
+invariants each module's unsafe code relies on are written at the top of its
+file.

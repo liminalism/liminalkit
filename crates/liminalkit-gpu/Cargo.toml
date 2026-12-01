@@ -1,0 +1,45 @@
+[package]
+name = "liminalkit-gpu"
+version.workspace = true
+edition.workspace = true
+# wgpu 30 needs 1.87; the rest of the workspace stays on its own floor.
+rust-version = "1.87"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "EXPERIMENTAL wgpu presenter for liminalkit: uploads the CPU-painted frame as a texture and draws recorded surface effects (lit rounded surfaces, Gaussian shadows, backdrop blur) on the GPU, with a transparent swapchain where the platform offers one. Falls back to softbuffer."
+keywords = ["gui", "wgpu", "presenter", "effects", "gpu"]
+categories = ["gui", "rendering"]
+
+[dependencies]
+liminalkit-raster = { workspace = true }
+liminalkit-shell = { workspace = true }
+# The instance layout and the shader text: the std-only core.
+liminalkit-effects = { workspace = true }
+# The softbuffer fallback and the factory types.
+liminalkit-windowing = { workspace = true }
+winit = { workspace = true }
+# No WebGPU/WebGL: this crate presents to desktop windows.
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "dx12", "metal", "vulkan", "gles"] }
+# The painted buffer's words as bytes, without unsafe code here.
+bytemuck = "1"
+# Blocks on adapter and device requests, which are async in wgpu.
+pollster = "1"
+
+[dev-dependencies]
+# The CPU reference a GPU frame is held to (`EffectFrame::composite`).
+liminalkit-effects = { workspace = true, features = ["raster"] }
+# Validates the WGSL without a GPU: the same naga wgpu 30 compiles it with.
+naga = { version = "30", features = ["wgsl-in"] }
+# The game crate's vector text shader links no GPU where it lives; it is
+# validated and run on a real adapter from this crate's tests.
+liminalkit-game = { workspace = true }
+liminalkit-text = { workspace = true }
+liminalkit-test-fonts = { workspace = true }
+
+[[example]]
+# Opens a hidden window: needs a desktop session, so it is not run in CI.
+name = "surface_probe"
+
+[lints]
+workspace = true

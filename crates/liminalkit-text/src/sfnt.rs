@@ -393,6 +393,59 @@ impl Outline {
     }
 
     /// Shift every point, for mark placement.
+    /// The outline as quadratic Bézier curves, exactly as the font draws
+    /// it: `[x0, y0, x1, y1, x2, y2]` in design units, y up. A straight
+    /// edge comes out as a curve whose control point is its midpoint.
+    ///
+    /// This is the form a renderer that works from outlines wants (a GPU
+    /// evaluating curves per pixel, say); the rasterizer here flattens them
+    /// instead.
+    pub fn quadratics(&self) -> Vec<[f32; 6]> {
+        let mut curves = Vec::new();
+        for contour in &self.contours {
+            let count = contour.len();
+            if count < 2 {
+                continue;
+            }
+            // Start on an on-curve point, or on the midpoint two off-curve
+            // points imply when the contour has none.
+            let first_on = contour.iter().position(|point| point.on_curve);
+            let (start, begin) = match first_on {
+                Some(index) => ((contour[index].x, contour[index].y), index),
+                None => {
+                    let (last, first) = (contour[count - 1], contour[0]);
+                    (((last.x + first.x) / 2.0, (last.y + first.y) / 2.0), 0)
+                }
+            };
+            let mut current = start;
+            let mut index = 0;
+            while index < count {
+                let point = contour[(begin + index + 1) % count];
+                if point.on_curve {
+                    let end = (point.x, point.y);
+                    if end != current {
+                        let middle = ((current.0 + end.0) / 2.0, (current.1 + end.1) / 2.0);
+                        curves.push([current.0, current.1, middle.0, middle.1, end.0, end.1]);
+                    }
+                    current = end;
+                    index += 1;
+                    continue;
+                }
+                let next = contour[(begin + index + 2) % count];
+                let end = if next.on_curve {
+                    index += 2;
+                    (next.x, next.y)
+                } else {
+                    index += 1;
+                    ((point.x + next.x) / 2.0, (point.y + next.y) / 2.0)
+                };
+                curves.push([current.0, current.1, point.x, point.y, end.0, end.1]);
+                current = end;
+            }
+        }
+        curves
+    }
+
     pub fn translate(&mut self, dx: f32, dy: f32) {
         for contour in &mut self.contours {
             for point in contour {

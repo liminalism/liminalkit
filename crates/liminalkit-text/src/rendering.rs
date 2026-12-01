@@ -115,6 +115,29 @@ impl TextRendering {
         }
     }
 
+    /// A starting point for text of `size_px` device pixels on a display of
+    /// `scale` device pixels per logical pixel.
+    ///
+    /// Small text on a 1x display has few pixels per stem, so it is fitted
+    /// to the grid and widened a little; at 2x and above, and for headings
+    /// anywhere, the outline is left as its designer drew it. What matters
+    /// is the size in device pixels, not which system the display hangs off:
+    /// the same laptop wants different treatment on its own panel and on an
+    /// old external monitor.
+    ///
+    /// These numbers are a hypothesis to judge in the `type_lab` example,
+    /// which is why nothing applies this by default.
+    pub fn for_device(size_px: f32, scale: f32) -> TextRendering {
+        const HEADING_PX: f32 = 24.0;
+        if scale >= 1.75 || size_px >= HEADING_PX {
+            return TextRendering::DEFAULT;
+        }
+        let darkening = if scale >= 1.25 { 0.25 } else { 0.5 };
+        TextRendering::DEFAULT
+            .with_hinting(Hinting::Vertical)
+            .with_stem_darkening(darkening)
+    }
+
     /// Whether drawing applies a coverage curve at all.
     pub fn corrects_coverage(&self) -> bool {
         !liminalkit_raster::gamma::is_identity(self.gamma, self.contrast)
@@ -157,6 +180,14 @@ pub(crate) struct VerticalZones {
 }
 
 impl VerticalZones {
+    pub(crate) fn x_height(&self) -> f32 {
+        self.x_height
+    }
+
+    pub(crate) fn cap_height(&self) -> f32 {
+        self.cap_height
+    }
+
     pub(crate) fn measure(face: &Face) -> Option<VerticalZones> {
         let bounds = |character: char| {
             face.glyph_for(character)

@@ -71,6 +71,12 @@ pub struct Context {
     pub reset_focus: bool,
     /// Whether the host reported a dark system theme; `None` until it has.
     pub dark: Option<bool>,
+    /// Whether what this frame leaves clear shows through the window: the
+    /// desktop, or a system material put behind it. True only with a
+    /// see-through presenter (`liminalkit::gpu`) while materials are
+    /// recorded for it; a screen then skips painting its own background
+    /// where it wants the system's.
+    pub see_through: bool,
     /// Windows to open, or `WindowRequest::Close` for this one, drained by
     /// the host after the frame. A new window needs its own application:
     /// `Box::new(App::new(other_screen, fonts))`.
@@ -148,6 +154,13 @@ pub trait Screen {
     /// The system theme changed, or was first reported.
     fn on_theme(&mut self, _dark: bool) {}
 
+    /// What the person has asked of their system changed, or was first
+    /// read: accent colour, reduced motion, reduced transparency, increased
+    /// contrast. Only a host that reads them calls this: an application run
+    /// under `liminalkit::native`'s `NativeControls::host`. An `App` with
+    /// [`materials`](App::materials) has already passed it on to them.
+    fn on_appearance(&mut self, _appearance: &liminalkit_shell::SystemAppearance) {}
+
     /// Native keyboard focus came or went. Logical field focus is not
     /// touched; composition and the held pointer are cancelled by `App`.
     fn on_focus_changed(&mut self, _focused: bool) {}
@@ -183,6 +196,12 @@ pub struct App<S: Screen> {
     focus: Focus,
     touch: TouchPointer,
     theme: Theme,
+    /// Draw the standard controls as materials ([`App::materials`]).
+    materials: Option<liminalkit_ui::Materials>,
+    /// The presenter draws recorded effects, and takes a premultiplied frame.
+    gpu: bool,
+    /// The presenter shows what a premultiplied frame leaves clear.
+    see_through: bool,
     exit: bool,
     title: Option<String>,
     fullscreen: Option<bool>,
@@ -213,6 +232,9 @@ impl<S: Screen> App<S> {
             focus: Focus::new(),
             touch: TouchPointer::default(),
             theme: Theme::default(),
+            materials: None,
+            gpu: false,
+            see_through: false,
             exit: false,
             title: None,
             fullscreen: None,
@@ -231,6 +253,15 @@ impl<S: Screen> App<S> {
     /// The theme every frame's `Ui` starts from, in logical units.
     pub fn theme(mut self, theme: Theme) -> App<S> {
         self.theme = theme;
+        self
+    }
+
+    /// Draw the standard controls as materials: lit, rounded, shadowed
+    /// surfaces by role, from `liminalkit::effects`. The screen reaches them
+    /// each frame through `ui.materials_mut()`, and the system's appearance
+    /// settings are passed on to them as they arrive. EXPERIMENTAL.
+    pub fn materials(mut self, materials: liminalkit_ui::Materials) -> App<S> {
+        self.materials = Some(materials);
         self
     }
 
@@ -256,6 +287,29 @@ impl<S: Screen> App<S> {
     {
         self.window_title = config.title.clone();
         run_app(self, config)
+    }
+
+    /// The window title, for an application that hands this `App` to a
+    /// host itself (wrapped in `native`'s host, or run with its own
+    /// presenter) and so never calls [`App::run`]: the title names the
+    /// accessibility tree's root.
+    pub fn window_title(mut self, title: &str) -> App<S> {
+        self.window_title = title.to_owned();
+        self
+    }
+
+    /// [`App::run`] with a presenter of the application's choosing in place
+    /// of the software one: `liminalkit::gpu::presenter_or_software()`.
+    pub fn run_with_presenter(
+        mut self,
+        config: WindowConfig,
+        presenter: liminalkit_windowing::host::PresenterFactory,
+    ) -> Result<(), Box<dyn std::error::Error>>
+    where
+        S: 'static,
+    {
+        self.window_title = config.title.clone();
+        liminalkit_windowing::run_app_with_presenter(self, config, Some(presenter))
     }
 
     /// Run full screen on a bare Linux display through DRM/KMS.
@@ -290,6 +344,7 @@ impl<S: Screen> PixelApp for App<S> {
             ime_caret: None,
             reset_focus: false,
             dark: self.dark,
+            see_through: self.gpu && self.see_through && self.materials.is_some(),
             windows: Vec::new(),
             now: self.input.now(),
             frame_interval: self.frame_interval,
@@ -310,8 +365,20 @@ impl<S: Screen> PixelApp for App<S> {
             self.semantics.begin(&title);
             #[cfg(not(feature = "accessibility"))]
             let _ = title;
+            // For a GPU presenter the frame starts clear and holds alpha,
+            // and materials are recorded for it to draw.
+            let record = self.gpu && self.materials.is_some();
+            if let Some(materials) = &mut self.materials {
+                materials.begin_frame(record);
+            }
+            let painter = if record {
+                buffer.pixels.fill(0);
+                Painter::new_premultiplied(buffer)
+            } else {
+                Painter::new(buffer)
+            };
             let ui = Ui::new(
-                Painter::new(buffer),
+                painter,
                 &mut self.text,
                 &mut self.input,
                 self.theme,
@@ -319,6 +386,10 @@ impl<S: Screen> PixelApp for App<S> {
                 &mut self.kernel,
             )
             .with_focus(&mut self.focus);
+            let ui = match &mut self.materials {
+                Some(materials) => ui.with_materials(materials),
+                None => ui,
+            };
             #[cfg(feature = "accessibility")]
             let mut ui = ui.with_semantics(&mut self.semantics);
             #[cfg(not(feature = "accessibility"))]
@@ -463,6 +534,22 @@ impl<S: Screen> PixelApp for App<S> {
     fn on_theme(&mut self, dark: bool) {
         self.dark = Some(dark);
         self.screen.on_theme(dark);
+    }
+
+    fn on_presenter(&mut self, backend: liminalkit_shell::PresenterBackend, see_through: bool) {
+        self.gpu = backend == liminalkit_shell::PresenterBackend::Gpu;
+        self.see_through = see_through;
+    }
+
+    fn effects(&self) -> Option<&liminalkit_effects::frame::EffectFrame> {
+        self.materials.as_ref()?.frame()
+    }
+
+    fn on_appearance(&mut self, appearance: &liminalkit_shell::SystemAppearance) {
+        if let Some(materials) = &mut self.materials {
+            materials.set_appearance(*appearance);
+        }
+        self.screen.on_appearance(appearance);
     }
 
     fn poll_title(&mut self) -> Option<String> {

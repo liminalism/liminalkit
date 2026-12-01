@@ -290,6 +290,22 @@ impl Lookup {
     }
 }
 
+/// The lookup types that only wrap another lookup behind a 32-bit offset.
+const GSUB_EXTENSION: u16 = 7;
+const GPOS_EXTENSION: u16 = 9;
+
+/// The type and absolute offset of the subtable an extension subtable wraps.
+fn extension_target(data: &[u8], subtable: usize) -> Option<(u16, usize)> {
+    let reader = Reader::new(data);
+    if reader.u16_at(subtable)? != 1 {
+        return None;
+    }
+    let kind = reader.u16_at(subtable + 2)?;
+    let bytes = data.get(subtable + 4..subtable + 8)?;
+    let offset = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    Some((kind, subtable + offset as usize))
+}
+
 /// A parsed GSUB or GPOS table: its lookups, and which features use them.
 #[derive(Debug, Clone)]
 pub struct LayoutTable<'a> {
@@ -299,6 +315,61 @@ pub struct LayoutTable<'a> {
 }
 
 impl<'a> LayoutTable<'a> {
+    /// A GSUB table, with its extension lookups (type 7) resolved to the
+    /// lookups they wrap.
+    pub fn parse_gsub(data: &'a [u8]) -> Option<LayoutTable<'a>> {
+        let mut table = LayoutTable::parse(data)?;
+        table.unwrap_extensions(GSUB_EXTENSION);
+        Some(table)
+    }
+
+    /// A GPOS table, with its extension lookups (type 9) resolved.
+    pub fn parse_gpos(data: &'a [u8]) -> Option<LayoutTable<'a>> {
+        let mut table = LayoutTable::parse(data)?;
+        table.unwrap_extensions(GPOS_EXTENSION);
+        Some(table)
+    }
+
+    /// Replace every extension lookup by the lookup it points at.
+    ///
+    /// An extension subtable is a 32-bit offset to a real subtable plus that
+    /// subtable's type: a way to reach past 64 KiB, and nothing else. A font
+    /// compiler may wrap any lookup this way, so without this step part of a
+    /// feature silently goes missing. A malformed extension keeps its
+    /// extension type, which nothing applies.
+    fn unwrap_extensions(&mut self, extension: u16) {
+        let data = self.data;
+        for lookup in &mut self.lookups {
+            if lookup.kind != extension {
+                continue;
+            }
+            let resolved: Option<Vec<(u16, usize)>> = lookup
+                .subtables
+                .iter()
+                .map(|&subtable| extension_target(data, subtable))
+                .collect();
+            let Some(resolved) = resolved else {
+                continue;
+            };
+            let Some(&(kind, _)) = resolved.first() else {
+                continue;
+            };
+            // Every subtable of one lookup wraps the same type.
+            if resolved.iter().any(|&(other, _)| other != kind) {
+                continue;
+            }
+            lookup.kind = kind;
+            lookup.subtables = resolved.into_iter().map(|(_, offset)| offset).collect();
+        }
+    }
+
+    pub fn has_feature(&self, tag: &[u8; 4]) -> bool {
+        self.features.iter().any(|(found, _)| found == tag)
+    }
+
+    /// The table as it is written, extension lookups left wrapped. A face
+    /// reads its tables with [`parse_gsub`](Self::parse_gsub) and
+    /// [`parse_gpos`](Self::parse_gpos).
     pub fn parse(data: &'a [u8]) -> Option<LayoutTable<'a>> {
         let reader = Reader::new(data);
         let _version = reader.u16_at(0)?;
@@ -1191,6 +1262,30 @@ mod tests {
                 lookup.kind
             );
         }
+    }
+
+    #[test]
+    fn extension_lookups_are_resolved_to_what_they_wrap() {
+        // The Latin face reaches some of its positioning through extension
+        // lookups; left wrapped, those were skipped without a word.
+        let sfnt = crate::sfnt::Sfnt::parse(include_bytes!(
+            "../../liminalkit-test-fonts/fonts/NotoSans-Regular.ttf"
+        ))
+        .unwrap();
+        let data = sfnt.table(b"GPOS").unwrap();
+        let wrapped = LayoutTable::parse(data).unwrap();
+        let extensions = wrapped
+            .lookups()
+            .iter()
+            .filter(|lookup| lookup.kind == GPOS_EXTENSION)
+            .count();
+        assert!(extensions > 0, "the fixture no longer exercises this");
+        let resolved = LayoutTable::parse_gpos(data).unwrap();
+        assert!(resolved
+            .lookups()
+            .iter()
+            .all(|lookup| lookup.kind != GPOS_EXTENSION));
+        assert_eq!(resolved.lookups().len(), wrapped.lookups().len());
     }
 
     #[test]

@@ -85,6 +85,62 @@ record pixelkit.work.adoptability-pass/1 : work {
     }
 }
 
+record pixelkit.work.effects-examples-docs/1 : work {
+    title "material_lab, gallery page, native_materials self-test and documentation for effects"
+    state proposed
+    scope [
+        path "CHANGELOG.md",
+        path "README.md",
+        path "crates/liminalkit-ui/examples/**",
+        path "crates/liminalkit/examples/**",
+        path "docs/ARCHITECTURE.md"
+    ]
+    intent """
+        The look has to be tuned by eye before applications adopt it, and the macOS path can only be verified by the owner on a Mac, so both need runnable programs.
+        """
+    trace [
+        "material_lab has a headless --png mode because a rendered frame can be checked without capturing the desktop; the GPU see-through check needed a capture of the lab's own window rectangle.",
+        "The gallery example gained a separate materials page and screenshot; the existing gallery screenshot was left alone because controls without Materials are unchanged.",
+        "The lab leaves its sidebar clear only when Context::see_through is set and the system reports a backdrop, so it still draws its own sidebar on every other configuration."
+    ]
+    after [ @pixelkit.work.native-materials ]
+    part_of [ @pixelkit.milestone.effects-materials ]
+    author "dk"
+}
+
+record pixelkit.work.effects-software/1 : work {
+    title "liminalkit-effects: material model, theme, CPU kernels and widget routing"
+    state proposed
+    scope [
+        path "crates/liminalkit-effects/**",
+        path "crates/liminalkit-game/**",
+        path "crates/liminalkit-ui/**",
+        path "crates/liminalkit/**"
+    ]
+    intent """
+        Give every liminalkit application the effects with no GPU: a semantic material model resolved by role and control state, the CPU kernels, and existing widgets drawing through the material theme when one is set, unchanged when not.
+        """
+    trace [
+        "Tweens, springs, RectF and Argb moved from liminalkit-game into liminalkit-effects, as the game-crate decision foresaw; game re-exports the modules so its paths and std-only build are unchanged.",
+        "The effects crate's raster dependency is a default feature, off in the workspace dependency, because liminalkit-game's std-only core now depends on this crate.",
+        "One Instance block of 22 vec4 fields describes a surface, shadow or backdrop; shade::pixel is the specification, mirroring how LayerUniforms and effect::shade work for game layers.",
+        "Shadows use the closed-form blur along x summed over four slices in y, not the distance-based falloff the game sheet uses: that one is wrong at corners and for large blurs.",
+        "Grain uses an integer hash of the pixel coordinates rather than the usual sin-based one, so the CPU and a GPU give the same noise bit for bit.",
+        "Painter gained over_row and read_row: per-pixel-varying surfaces need a premultiplied span composite, and backdrop blur must read the frame, and clipped_run was crate-private.",
+        "Materials attach to Ui through with_materials, like Focus, not through Theme: Theme is built by struct literal in applications, so a new field there would break them.",
+        "liminalkit-ui depends on liminalkit-effects unconditionally and the facade re-exports it without a feature, departing from the plan: feature-gated methods on Ui would need a cfg on every routed control.",
+        "Standard button, tabs and text field jump between looks under materials because they hold no per-control state; material_button takes a caller-owned Interact for animated transitions.",
+        "Popups, menus, tooltips and flat_panel keep the caller's colours under materials and only gain rounded corners and elevation shadows, so existing screens are not recoloured.",
+        "Not routed yet: badge, toggle, checkbox, and chrome text_button, segmented and pill, which take explicit ButtonStyle colours and need a decision on how those map to roles.",
+        "Kernel shortcuts (row-constant interior, shadow skipped under an opaque surface) are tested for exact equality with shade::pixel, so the specification stays the single definition.",
+        "Badge, check box, toggle, text_button, segmented and pill now draw as materials in the caller's own colours through MaterialTheme::control and well, so screens are restyled without being recoloured.",
+        "Check marks take black or white by contrast with the accent, and toggle knobs are always light, because Theme::text was unreadable on an accent fill."
+    ]
+    implements [ @pixelkit.decision.effects-own-crate-optional-gpu-presenter ]
+    part_of [ @pixelkit.milestone.effects-materials ]
+    author "dk"
+}
+
 record pixelkit.work.explicit-interaction-lifecycles/1 : work {
     title "Make interaction and host lifecycle transitions explicit"
     state completed
@@ -179,6 +235,40 @@ record pixelkit.work.game-ui-module/1 : work {
         @pixelkit.decision.game-ui-separate-crate-std-core,
         @pixelkit.policy.explicit-state-toolkit
     ]
+    author "dk"
+}
+
+record pixelkit.work.gpu-presenter/1 : work {
+    title "liminalkit-gpu: wgpu presenter drawing effect instances around the CPU content, with an alpha swapchain"
+    state proposed
+    scope [
+        path "crates/liminalkit-gpu/**",
+        path "crates/liminalkit-shell/**",
+        path "crates/liminalkit-windowing/**"
+    ]
+    intent """
+        Run the effects as shaders and make the window see-through. Starts with a spike on the current wgpu release and its transparent-swapchain support per backend, because that decides whether Windows needs a composition swapchain.
+        """
+    trace [
+        "The plan's fixed planes were dropped: a popup's text would have needed its own CPU buffer per plane, and Ui paints into one.",
+        "Recording an instance lifts already-painted pixels under it into a tile and erases them, so one content texture stays correct for any nesting of surfaces and content.",
+        "EffectFrame::composite is the CPU statement of what a GPU must draw; a test holds it to within one byte of painting in order.",
+        "App records only when the presenter reports Gpu and Materials are set, clearing the buffer and painting premultiplied; software presenters keep the XRGB path untouched.",
+        "Presenter gained defaulted present_frame and see_through rather than a changed present signature, so the softbuffer and KMS presenters compile unchanged.",
+        "wgpu 30.0.2 was chosen as the newest release; its floor is Rust 1.87, so liminalkit-gpu carries its own rust-version as liminalkit-native does.",
+        "Instances reach the shader through a storage buffer: 22 vec4 fields exceed the portable limit of 16 vertex attributes.",
+        "The GPU runs the CPU's own blur (shrink, three box passes, bilinear read), not dual Kawase, so backdrops match the kernels exactly and need no loose tolerance.",
+        "On Windows only DX12's DirectComposition swapchain offers premultiplied alpha on every adapter tried; Vulkan depended on the driver and OpenGL is opaque.",
+        "Seen on Windows 11 build 26300: clear swapchain pixels showed the window's opaque GDI redirection surface, white, until the window was created without one; then Mica showed.",
+        "A window without a redirection surface cannot be drawn by softbuffer, so on Windows `transparent` now implies a GPU presenter and the host reports the mismatch.",
+        "Parity on this machine: within one level of 255 across NVIDIA, Intel and WARP on DX12, Vulkan and GL. macOS and Linux presenters are type-checked only."
+    ]
+    after [ @pixelkit.work.effects-software ]
+    implements [
+        @pixelkit.decision.effects-own-crate-optional-gpu-presenter,
+        @pixelkit.decision.see-through-window-needs-gpu-presenter
+    ]
+    part_of [ @pixelkit.milestone.effects-materials ]
     author "dk"
 }
 
@@ -316,6 +406,29 @@ record pixelkit.work.native-controls-windows/1 : work {
         }
     }
     implements [ @pixelkit.decision.unsafe-only-in-native-windows-backend ]
+    author "dk"
+}
+
+record pixelkit.work.native-materials/1 : work {
+    title "Native materials: DWM backdrops, NSVisualEffectView and Liquid Glass, Wayland and X11 blur regions"
+    state proposed
+    scope [ path "crates/liminalkit-native/**", path "crates/liminalkit-windowing/**" ]
+    intent """
+        Let a role resolve to the operating system's own material where one exists, behind one API, so the Mac build feels native while Windows and Linux use what they offer. Needs unsafe in per-OS modules beyond win.rs, so the unsafe decision is revised here.
+        """
+    trace [
+        "One Backend contract in material.rs, with a module per system, so three backends could be written at once and the model's frame diffing is tested once on every platform.",
+        "WindowConfig gained only `transparent`; the material itself is asked for through NativeMaterials, since windowing forbids unsafe and cannot make the system calls.",
+        "Windows has no per-region system material in Win32, so regions report unsupported there and the application draws its own; only backdrop and frame are native.",
+        "Windows turns on the redirection-bitmap alpha attribute only when the presenter reports see-through: softbuffer leaves alpha at zero, which would add the whole frame onto the backdrop.",
+        "macOS effect views go in an underlay beneath winit's content view: replacing the content view is undefined behaviour because winit casts it back unchecked, and a subview would take clicks.",
+        "Linux uses the wayland and x11rb versions winit already pulls in, and ext-background-effect-v1 was already in the released wayland-protocols, so nothing is vendored.",
+        "The host now calls on_exit and drops windows inside winit's exiting callback: dropping a Wayland object after the display closes is undefined behaviour.",
+        "Verified by self-test on Windows 11 build 26300 only: attributes read back. Whether a backdrop is visible under drawn content, and all macOS and Linux behaviour, is unverified."
+    ]
+    after [ @pixelkit.work.gpu-presenter, @pixelkit.work.system-appearance ]
+    implements [ @pixelkit.decision.see-through-window-needs-gpu-presenter ]
+    part_of [ @pixelkit.milestone.effects-materials ]
     author "dk"
 }
 
@@ -507,6 +620,31 @@ record pixelkit.work.smooth-rounded-surfaces/1 : work {
     author "dk"
 }
 
+record pixelkit.work.system-appearance/1 : work {
+    title "System appearance: accent colour, reduced motion, reduced transparency and high contrast on three systems"
+    state proposed
+    scope [
+        path "crates/liminalkit-native/**",
+        path "crates/liminalkit-shell/**",
+        path "crates/liminalkit-windowing/**"
+    ]
+    intent """
+        Materials must follow the user's accessibility settings, and the toolkit read only dark or light: system_accent was a stub. Blur, motion and gradients need the other four settings to resolve correctly.
+        """
+    trace [
+        "SystemAppearance is defined in liminalkit-effects and re-exported by shell, because theme resolution needs it and effects cannot depend on shell.",
+        "Delivery copies on_scroll_settings: liminalkit-native reads at attach and on WM_SETTINGCHANGE and hands the value over with the next frame, so only a NativeHost-wrapped app receives it.",
+        "Windows reads transparency, dark mode and accent from the registry through winsafe's advapi feature; no documented Win32 call returns the transparency switch.",
+        "High contrast forces reduce_transparency on, since Windows turns transparency off in that mode whatever the registry switch says.",
+        "Not done: macOS and Linux readers. system_accent stays a stub rather than being removed, because removing a public function would break callers.",
+        "macOS reads NSWorkspace accessibility settings and the accent colour once a frame and reports changes, in place of notification observers; type-checked for Apple targets, never run.",
+        "Linux reads the XDG settings portal through zbus behind the `portal` feature, since zbus is the version accesskit already brings in; tests pass in WSL, no portal was available there."
+    ]
+    after [ @pixelkit.work.effects-software ]
+    part_of [ @pixelkit.milestone.effects-materials ]
+    author "dk"
+}
+
 record pixelkit.work.text-rendering-quality/1 : work {
     title "Gamma-corrected text coverage, opt-in vertical hinting and stem darkening"
     state completed
@@ -597,6 +735,92 @@ record pixelkit.work.touchscreen/1 : work {
         rendering and distinguish host event timing from physical touch latency.
         """
     verified_by [ @pixelkit.evidence.touchscreen-tests/1 ]
+}
+
+record pixelkit.work.typeset-module/1 : work {
+    title "Typesetting: glyph-level layout apart from rendering, layered caches, text paints, a GPU glyph atlas and typography roles"
+    state proposed
+    scope [
+        path "crates/liminalkit-effects/**",
+        path "crates/liminalkit-gpu/**",
+        path "crates/liminalkit-text/**",
+        path "crates/liminalkit-ui/**",
+        path "crates/liminalkit/examples/type_lab.rs"
+    ]
+    intent """
+        The owner asked for a typesetting module that continues the effects and GPU work, following an outside typography review. A typesetter decides where glyphs go (TextLayout, TextMetrics, FontFeatures, greedy and balanced paragraph breaking behind a segmenter hook); CPU and GPU both draw from the same positioned glyphs and per-glyph coverage masks. Four stages: typesetting core in liminalkit-text; CPU text paints (solid and gradient fills, shadow, outline); a glyph coverage atlas recorded through EffectFrame and drawn by liminalkit-gpu; typography roles in liminalkit-ui and a type_lab example. Out of this pass: a Thai dictionary, Knuth-Plass, rich text, variable fonts, Slug or MSDF, Core Text, per-pixel adaptive contrast, glyph data for liminalkit-game hosts.
+        """
+    trace [
+        "The module is named typeset because liminalkit-text already has a layout module: the OpenType GSUB/GPOS engine.",
+        "text::wrap now calls the shared breaker with a spaces-only segmenter, so its results cannot drift from the old loop; the default segmenter adds line feeds, ZWSP and soft hyphen.",
+        "A space is offered as a break when it is reached, not after it: otherwise a space that itself overflows starts the next line instead of hanging.",
+        "Balanced breaking bisects for the narrowest width with the greedy line count; it reuses the greedy filler and needs no penalty model.",
+        "Glyph masks are keyed by the mark's rise as well as the phase: unhinted the rise sets a fractional row, hinted the grid stretches it with the outline.",
+        "TextStyle gained a features field, so the style cache key grew from one word to two; three cache tests that relied on measure rasterizing now call baseline.",
+        "Extension lookups (GSUB 7, GPOS 9) are unwrapped at parse time; Noto Sans wraps part of its positioning that way and it was skipped silently.",
+        "Caret stops skip combining marks, so a hit test never lands between a consonant and its tone mark; carets in right-to-left runs are still logical, not visual.",
+        "A soft hyphen is an invisible break opportunity only; showing a hyphen at the break needs per-line text changes the breaker does not make.",
+        "One square R8 atlas, not an array of pages: overflow falls back to CPU painting and the atlas empties at the next frame start, never under recorded quads.",
+        "The renderer remembers the atlas generation and version it uploaded; a frame it missed forces a full upload instead of trusting a stale dirty region.",
+        "Text has its own shader module and bind group, so the effects bind contract is untouched and a frame without text binds nothing for it.",
+        "Consecutive text ops are consecutive quads and draw in one call; the run's clip is cut in the vertex stage as instance clips are.",
+        "text_parity uses synthetic masks because liminalkit-gpu must not depend on the text crate; real glyphs are compared in the ui crate against composite.",
+        "Seen on this machine, NVIDIA RTX 4060 on Vulkan: GPU text within one level of 255 of composite over paint, a surface, a backdrop, a clip and clear ground.",
+        "The background lightness is read once per paint, before any layer: recording a shadow lifts the painted pixels the outline and fill would have read.",
+        "A paint is its passes (shadow, outline, fill) in one public list, so the CPU painter and the GPU recorder cannot draw different layers.",
+        "Typography lives on Ui as device-pixel styles derived from Theme body and heading, so naming a role never changes an application's faces.",
+        "A line is centred by capital height, not line box: labels of different sizes then share a visual middle.",
+        "shade::saturate panicked on a blurred sample a hair below zero when a backdrop sat on clear ground; found by the ui recording test, fixed in Rust and WGSL.",
+        "Seen: type_lab painted and recorded-then-composited PNGs are byte-identical at 1x; gallery at 1x is byte-identical to a render made before this work.",
+        "Not run: type_lab in a window with --gpu, and GPU text on any adapter other than the NVIDIA one over Vulkan.",
+        "Per-role TextRendering was left out: the typesetter has one rendering, and switching gamma per draw would drop its curve cache each time.",
+        "Second request, 2026-12-01: per-role rendering, Slug for game text, version 0.6.5, an API pass, a simplification pass, and a back office test build.",
+        "The SinoRAG typesetting module was scouted for reuse: a greedy wrapper tied to lopdf and fontdue, AGPL, one smoke test. Nothing was taken.",
+        "Curves are now keyed by gamma and contrast, so a role's own rendering is a switch and a switch back with no cache dropped.",
+        "Vector text reuses the layer's warp mesh and finds glyphs through a cell grid; per-glyph quads would make every host warp glyphs itself.",
+        "The vector shader was written from the published method, not from the reference shaders, and is held to a Rust fragment function reading the same buffer.",
+        "Seen on the NVIDIA adapter over Vulkan: the vector shader within 3 levels of the Rust reference flat, turned and shrunk, bar one pixel in 27752 at a tangent sliver.",
+        "Typeset submodules went private behind re-exports; GlyphCache, quantise, curve and filled_pixel are no longer public, since Typesetter is the one way in.",
+        "A line no longer parts a Thai vowel from its consonant; seen in the back office lab, where a balanced paragraph had broken before SARA AA.",
+        "The salon lab is a dev-only window, not a tab: the sidebar, action enum and fixtures of the shipping app stay untouched while the owner judges the look.",
+        "Third request, 2026-12-01: the owner found the lab's new buttons looked like the old, asked for every shader effect in it, and for typesetting improved from four scanned books.",
+        "The book review is registered as source typesetting-books-review-2026-12-01; its Knuth volume is the 1979 TeX78 book, so the breaker follows those rules, without fitness classes or looseness.",
+        "For ragged text nothing stretches, so the optimal breaker measures a line's shortfall against a tenth of the measure; that constant is ours, not the books'.",
+        "A justified line is always filled, however loose: a short line inside a justified paragraph read worse than one set wide, and that is what a compositor does.",
+        "Hyphens are drawn only at soft hyphens and segmenter hyphen points; the TeX78 rule hyphenator in the review needs its 350-word exception list transcribed first.",
+        "Rendering the salon lab through the shaders with no window showed labels on GPU-drawn buttons 33 levels off: the string cache could not read a recorded surface.",
+        "Recorded surfaces now note their colour with the typesetter, so both text paths blend for it; lab pages 1 and 3 then match the CPU within 5 levels.",
+        "The backdrop edge difference filed as an observation is confirmed and fixed: recording lifts the margin the blur reads; a test fails at 27 levels without it.",
+        "Vector text left specks beside nearly straight stems: the quadratic root cancelled in design units. The larger root now comes from the sum, the other from the product.",
+        "Still unequal on the GPU: text on see-through surfaces, whose background the recorder cannot know, is blended for the opposite lightness.",
+        "Fourth request, 2026-12-01: more of the review's top 15 where it suits application text, and glass in the lab: the owner saw only ordinary animated buttons.",
+        "Dispersion was added to refraction because glass without a colour fringe read as a tinted blur; it rides in the border's spare slot so the block is unchanged.",
+        "The lab's glass is a recipe over existing effects (blur, saturation, refraction, dispersion, specular, lit border), not a new material role: the look is still being judged.",
+        "Hyphenation uses Liang's patterns, not the review's TeX78 rules: the rules need a 350-word exception list still unread, and patterns are what TeX itself moved to.",
+        "liminalkit-text ships no patterns; TeX's hyph-en-us sits in the unpublished fixtures crate with its notice, fetched 2026-12-01 from the tex-hyphen repository.",
+        "Capitalised words and words under five letters are never hyphenated, and two letters stay and three go: the books' rules, laid over whatever the patterns allow.",
+        "A hyphen point inside the ff of difference let a justified line run 6 px over: one cluster's advance was credited to one side. Such text is now measured with ligatures apart.",
+        "Ragged text takes a hyphen at four times the justified penalty and measures shortfall against a fifth of the measure; both numbers are ours, tuned on the lab's paragraph.",
+        "Skipped as unsuited or not yet possible: widow and orphan control (no pages), small-cap and fraction synthesis and italic correction (no styled spans), the extra hinting rules (untested risk).",
+        "Not seen by the agent: the lab's see-through window on Mica or Acrylic. Only the windowless shader render was checked, where the ground is painted."
+    ]
+    after [ @pixelkit.work.gpu-presenter ]
+    implements [
+        @pixelkit.decision.effects-own-crate-optional-gpu-presenter,
+        @pixelkit.policy.explicit-state-toolkit
+    ]
+    part_of [ @pixelkit.milestone.effects-materials ]
+    author "dk"
+    source {
+        kind external
+        role origin
+        excerpt """
+            Typography and text rendering in LiminalKit: outside review of the 0.6.0 snapshot, pasted by the owner on 2026-12-01
+            """
+        use """
+            Roadmap items 1 to 9 adopted in part; its claim that liminalkit-gpu is a placeholder was false for the working tree.
+            """
+    }
 }
 
 record pixelkit.work.ui-capabilities/1 : work {

@@ -11,3 +11,25 @@ The text layer of [liminalkit](../../README.md): TrueType parsing, the OpenType 
 **Who uses it.** `liminalkit-ui` for every label, and anything that needs shaped text in a pixel buffer without a GUI.
 
 No external dependencies unless `bidi` is enabled (`unicode-bidi` and `unicode-bidi-mirroring`, which depend on nothing). No `unsafe`.
+
+## Typesetting (experimental)
+
+`liminalkit_text::typeset` decides where glyphs go apart from how they are
+drawn. `TextCache::typesetter()` returns the `Typesetter` the cache shares its
+shaping with:
+
+```rust
+let layout = text.typesetter().layout(
+    "A paragraph to set.",
+    style.with_features(FontFeatures::TABULAR),
+    &LayoutOptions::wrapped(320.0).with_mode(BreakMode::Balanced),
+);
+let (line, x) = layout.caret(7);
+text.typesetter()
+    .draw(&mut painter, &layout, [20.25, 40.0], &TextPaint::solid(0x202020), None);
+```
+
+Shaping, layouts and per-glyph coverage are cached separately; measuring
+rasterizes nothing, and a paint (gradient, opacity, shadow, outline) is in no
+cache key. The string calls above are unchanged and remain the cheapest way to
+draw a label.

@@ -112,18 +112,20 @@ Raster and text do not know about either host. The shell is what they share with
 
 | Crate | Role |
 |---|---|
-| [`liminalkit`](crates/liminalkit) | The front door: re-exports the crates below as `liminalkit::{raster, text, shell, ui, windowing, kms, native, game}`, plus `App` and `Screen`. Features: `accessibility`, `kms`, `bidi`, `native`, `game`. |
+| [`liminalkit`](crates/liminalkit) | The front door: re-exports the crates below as `liminalkit::{raster, text, shell, effects, ui, windowing, kms, native, game, gpu}`, plus `App` and `Screen`. Features: `accessibility`, `kms`, `bidi`, `native`, `portal`, `game`, `gpu`. |
 | [`liminalkit-raster`](crates/liminalkit-raster) | An XRGB buffer, a clipped painter, and analytic coverage for paths and glyphs. PNG, images prepared once for the size they are drawn at, and SVG icons rasterized once and tinted. |
 | [`liminalkit-text`](crates/liminalkit-text) | TrueType faces, the OpenType substitutions and positioning this stack implements, fallback, wrapping, and a string cache. `bidi` adds Unicode bidirectional reordering. |
 | [`liminalkit-shell`](crates/liminalkit-shell) | `Input`, `Scale`, `Presenter`, the clipboard, and touch contacts. |
+| [`liminalkit-effects`](crates/liminalkit-effects) | Experimental. Surface materials by role, thirty effects (lit surfaces, Gaussian shadows, tints, focus rings, transitions, backdrop blur) drawn by CPU kernels held to one scalar specification, and the tweens and springs they move with. Needs only `std` without its `raster` feature. |
 | [`liminalkit-ui`](crates/liminalkit-ui) | Immediate-mode controls over those three, keyboard focus, and stateless layout. |
 | [`liminalkit-windowing`](crates/liminalkit-windowing) | OS windows, draggable panes, and floating in-app windows. `winit` and `softbuffer` stay here. |
 | [`liminalkit-kms`](crates/liminalkit-kms) | The Linux DRM/KMS and evdev host for a `PixelApp`. |
-| [`liminalkit-native`](crates/liminalkit-native) | Operating-system controls inside a liminalkit window: real Win32 buttons, toggles, combos and text fields (through `winsafe`) at rectangles the liminalkit layout chose, drawn stand-ins elsewhere. Facade feature `native`. The one crate with `unsafe`, in its Windows backend only. |
+| [`liminalkit-native`](crates/liminalkit-native) | Operating-system controls inside a liminalkit window: real Win32 buttons, toggles, combos and text fields (through `winsafe`) at rectangles the liminalkit layout chose, drawn stand-ins elsewhere. Experimental: the system's own materials (Mica and Acrylic on Windows 11, vibrancy and Liquid Glass on macOS, compositor blur on Linux) and its appearance settings. Facade feature `native`. The one crate with `unsafe`, in its per-system backends only. |
 | [`liminalkit-game`](crates/liminalkit-game) | Experimental. An interface over a rendered scene: layers that animate without repainting, shimmer / flash / glow effects, a notification stack, and windows that lie on a planet and peel off flat. Drawn by a CPU compositor or, from the same frame description, by the host's GPU; no GPU dependency. Facade feature `game`. |
+| [`liminalkit-gpu`](crates/liminalkit-gpu) | Experimental. A wgpu presenter: material effects drawn on the GPU from the reference shader, the rest of the frame as a texture, and a see-through window where the platform allows one. Falls back to the software presenter. Facade feature `gpu`; the only crate that links a GPU stack, and needs Rust 1.87. |
 | [`liminalkit-test-fonts`](crates/liminalkit-test-fonts) | Noto Sans and Noto Sans Thai as a `FontSet` for tests and examples. Not published. |
 
-The workspace forbids `unsafe`. Rust 1.85 or newer.
+The workspace forbids `unsafe` outside `liminalkit-native`'s per-system backends. Rust 1.85 or newer; 1.87 for `liminalkit-native` and `liminalkit-gpu`.
 
 Drawing is fills, strokes, and closed paths under the non-zero or even-odd rule, plus bitmaps and prepared images. Coverage for vectors and glyphs is the same analytic kernel. Fast paths are checked byte for byte against a scalar specification. `LIMINALKIT_SIMD=scalar` turns them off. Time them on the device.
 

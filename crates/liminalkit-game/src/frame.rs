@@ -170,7 +170,21 @@ impl<'a> GameFrame<'a> {
                     (shadow, Some(content))
                 }
             };
-            first.into_iter().chain(second)
+            let text = match *item {
+                Item::Layer(layer) => layer
+                    .vector_text
+                    .as_ref()
+                    .filter(|text| !text.is_empty())
+                    .map(|text| GpuDraw::VectorText {
+                        band: layer.band,
+                        key: layer.key,
+                        text,
+                        mesh: layer.sheet.mesh(),
+                        opacity: layer.draw_opacity(),
+                    }),
+                Item::Scrim { .. } => None,
+            };
+            first.into_iter().chain(second).chain(text)
         })
     }
 }
@@ -243,6 +257,18 @@ pub enum GpuDraw<'a> {
         band: Band,
         rect: RectF,
         color: [f32; 4],
+    },
+    /// A layer's text from its outlines: the layer's own mesh again, with
+    /// the shader and buffers of [`crate::vector`], after its texture.
+    VectorText {
+        band: Band,
+        /// Whose text it is: what a host keys the uploaded buffer by, with
+        /// [`VectorText::revision`](crate::vector::VectorText::revision).
+        key: LayerKey,
+        text: &'a crate::vector::VectorText,
+        mesh: &'a WarpMesh,
+        /// For [`VectorText::uniform`](crate::vector::VectorText::uniform).
+        opacity: f32,
     },
 }
 
@@ -374,5 +400,44 @@ mod tests {
             panic!("the scrim last");
         };
         assert_eq!(color, [0.5, 0.0, 0.0, 0.5]);
+    }
+
+    #[test]
+    fn a_layer_with_vector_text_yields_it_after_its_texture() {
+        let mut layer = painted(3, Band::Chrome, 0);
+        layer.opacity = 0.5;
+        let mut text = crate::vector::VectorText::new();
+        layer.vector_text = Some(text.clone());
+        let mut frame = GameFrame::new([640, 480]);
+        frame.push(&layer);
+        assert_eq!(frame.gpu().count(), 1, "nothing placed, nothing drawn");
+
+        let mut cache = liminalkit_text::TextCache::new(liminalkit_test_fonts::set());
+        let style = liminalkit_text::TextStyle::new(liminalkit_test_fonts::LATIN, 8.0);
+        let layout = cache.typesetter().line("Hi", style);
+        text.push_layout(
+            liminalkit_test_fonts::set(),
+            &layout,
+            [1.0, 0.0],
+            Argb::WHITE,
+        );
+        text.pack([20, 10]);
+        layer.vector_text = Some(text);
+        let mut frame = GameFrame::new([640, 480]);
+        frame.push(&layer);
+        let draws: Vec<_> = frame.gpu().collect();
+        assert!(matches!(draws[0], GpuDraw::Textured { .. }));
+        let GpuDraw::VectorText {
+            key,
+            text,
+            mesh,
+            opacity,
+            ..
+        } = draws[1]
+        else {
+            panic!("the text after the texture");
+        };
+        assert_eq!((key, text.len(), opacity), (LayerKey(3), 2, 0.5));
+        assert_eq!(mesh.indices().len(), 6);
     }
 }

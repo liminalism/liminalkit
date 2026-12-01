@@ -8,6 +8,7 @@
 //! of these need one — a checkbox's whole state *is* the `bool` a screen
 //! already has a field for.
 
+use crate::material::Look;
 use crate::widget::Ui;
 use liminalkit_raster::Rect;
 use liminalkit_shell::KeyInput;
@@ -63,17 +64,30 @@ impl Ui<'_> {
         } else {
             theme.panel_edge
         };
-        self.rounded(
-            box_rect,
-            self.px(4),
-            if focused {
-                self.px(theme.focus_width)
-            } else {
-                self.px(theme.border_width)
-            },
-            fill,
-            edge,
-        );
+        // As a material: a recessed well when empty, a raised accent
+        // surface when checked.
+        let look = if *checked {
+            Look::Raised {
+                hover: if hovered { 1.0 } else { 0.0 },
+                press: 0.0,
+            }
+        } else {
+            Look::Well
+        };
+        let radius = Some(self.px(4));
+        if !self.styled(box_rect, radius, fill, edge, look, focused) {
+            self.rounded(
+                box_rect,
+                self.px(4),
+                if focused {
+                    self.px(theme.focus_width)
+                } else {
+                    self.px(theme.border_width)
+                },
+                fill,
+                edge,
+            );
+        }
 
         if *checked {
             let b = box_rect;
@@ -91,13 +105,11 @@ impl Ui<'_> {
                     b.y as f32 + b.h as f32 * 0.25,
                 ],
             ];
-            self.painter.stroke_polyline_aa(
-                self.kernel,
-                &points,
-                self.scale.f(2.0),
-                theme.text,
-                255,
-            );
+            // On a material the box is the accent colour, and the mark is
+            // whichever of black and white reads on it.
+            let mark = self.on_accent().unwrap_or(theme.text);
+            self.painter
+                .stroke_polyline_aa(self.kernel, &points, self.scale.f(2.0), mark, 255);
         }
 
         if !label.is_empty() {
@@ -150,8 +162,6 @@ impl Ui<'_> {
         } else {
             theme.panel_edge
         };
-        self.fill_rounded(track, track_h / 2, fill);
-
         let margin = self.px(2);
         let knob_r = (track_h - margin * 2) as f32 / 2.0;
         let cx = if *on {
@@ -160,8 +170,27 @@ impl Ui<'_> {
             track.x as f32 + margin as f32 + knob_r
         };
         let cy = track.y as f32 + track.h as f32 / 2.0;
-        self.painter
-            .fill_circle_aa(self.kernel, cx, cy, knob_r, theme.text, 255);
+        // As a material: a recessed track with a raised knob riding in it.
+        let pill = Some(track_h);
+        if self.styled(track, pill, fill, fill, Look::Well, focused) {
+            let side = (knob_r * 2.0).round() as i32;
+            let knob = Rect::new(
+                (cx - knob_r).round() as i32,
+                (cy - knob_r).round() as i32,
+                side,
+                side,
+            );
+            let look = Look::Raised {
+                hover: 0.0,
+                press: 0.0,
+            };
+            let (face, rim) = self.knob_colours().unwrap_or((theme.text, theme.text));
+            self.styled(knob, Some(side), face, rim, look, false);
+        } else {
+            self.fill_rounded(track, track_h / 2, fill);
+            self.painter
+                .fill_circle_aa(self.kernel, cx, cy, knob_r, theme.text, 255);
+        }
 
         if !label.is_empty() {
             let gap = self.px(theme.padding / 2);

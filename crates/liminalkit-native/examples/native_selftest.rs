@@ -10,6 +10,9 @@
 //! mouse and keyboard would cause to the Win32 controls. Elsewhere there are
 //! no native controls, and the test checks that this is reported honestly.
 
+// Off Windows only the "reported honestly" check runs, and what drives real
+// controls is left unused.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code, unused_imports))]
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;

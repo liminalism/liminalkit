@@ -1,6 +1,23 @@
 akr 0.1
 project pixelkit
 
+record pixelkit.observation.recorded-backdrop-margin-differs-from-painting/1 : observation {
+    title "A recorded backdrop differs from painting in order at its edge when painted ground ends beside it"
+    state verified
+    scope [ path "crates/liminalkit-effects/**" ]
+    statement """
+        In a liminalkit-ui test, a Sidebar material with backdrop blur recorded over ground painted only on part of the frame composited up to 10 levels of 255 away from the same screen painted in order, at the backdrop's last row where the painted ground ended (pixel 150,143 of a 320x200 frame). The same screen with a translucent surface that does not blur matched within 1, with or without text under it. The likely cause, not confirmed: the blur reads a margin outside the instance's bounds, and recording lifts painted pixels only inside the bounds, so at composite time the margin is still in the content buffer and reads as clear.
+        """
+    observed_at git:15ee8920397de6e3fb6b33424e84a301ae6e7936
+    method command
+    watches [
+        "crates/liminalkit-effects/src/frame.rs",
+        "crates/liminalkit-effects/src/paint.rs"
+    ]
+    confidence medium
+    author "dk"
+}
+
 record pixelkit.observation.windows-touchpad-source-not-reported/1 : observation {
     title "Windows reported no touchpad source for a precision touchpad's wheel messages without touchpad registration"
     state verified

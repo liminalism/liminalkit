@@ -10,5 +10,17 @@
     "origin": "external",
     "path": "sources/external/outside-review-2026-11-03--aa61e0d5.md",
     "title": "Outside agent review of liminalkit's value, philosophy and public-toolkit potential (2026-11-03)"
+  },
+  {
+    "added_at": "2026-12-01",
+    "availability": "full",
+    "byte_len": 105160,
+    "content_hash": "sha256:9c978e4639c6e838c44c69776232ca4193f3fef77d19c42eb4533b3a31bd423a",
+    "id": "typesetting-books-review-2026-12-01",
+    "media_type": "text/markdown",
+    "origin": "internal-reference",
+    "path": "sources/external/typesetting-books-review-2026-12-01--9c978e46.md",
+    "scope": "crates/liminalkit-text/**",
+    "title": "Review of four typesetting books for digital typesetting (Knuth 1979, Barron and Rees 1987, Kleper, a photo typesetting primer)"
   }
 ]

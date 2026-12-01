@@ -12,6 +12,8 @@ categories = ["gui"]
 
 [dependencies]
 liminalkit-raster = { workspace = true }
+# `SystemAppearance` only: the std-only core, no kernels.
+liminalkit-effects = { workspace = true }
 zeroize = { workspace = true }
 
 # macOS only: the system pasteboard and error beep, behind safe objc2

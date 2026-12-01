@@ -14,12 +14,67 @@ categories = ["gui"]
 [dependencies]
 liminalkit-raster = { workspace = true }
 liminalkit-shell = { workspace = true }
+liminalkit-effects = { workspace = true }
 liminalkit-windowing = { workspace = true }
 winit = { workspace = true }
 accesskit = { version = "0.25", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-winsafe = { version = "0.0.27", features = ["comctl", "gdi"] }
+# `advapi` for the registry: where Windows keeps the transparency setting
+# and the accent colour. `dwm` for the window frame and system backdrop.
+winsafe = { version = "0.0.27", features = ["advapi", "comctl", "gdi", "dwm"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Compositor blur behind the window. The same releases winit 0.30 already
+# pulls in, so the build holds one copy of each: `system` lets this crate
+# talk on the display winit opened (winit turns it on too), `staging` holds
+# ext-background-effect-v1, and the Plasma crate holds org_kde_kwin_blur.
+wayland-client = { version = "0.31.14", features = ["system"] }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
+# The KDE blur property on X11, over a connection of this crate's own.
+# Without features: the pure-Rust connection, no libxcb.
+x11rb = { version = "0.13.2", default-features = false }
+# The XDG desktop portal's appearance settings, behind the `portal` feature.
+# The version accesskit already brings in on Linux.
+zbus = { version = "5.5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+futures-lite = { version = "2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# System materials (`src/mac_material.rs`): AppKit views behind the frame.
+# The 0.6 / 0.3 line softbuffer and liminalkit-shell already use (winit
+# 0.30 brings its own 0.5 / 0.2 line); only the features the backend calls.
+objc2 = { version = "0.6.4", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+    "NSAccessibility",
+    "NSAppearance",
+    "NSColor",
+    "NSColorSpace",
+    "NSGlassEffectView",
+    "NSGraphics",
+    "NSResponder",
+    "NSView",
+    "NSVisualEffectView",
+    "NSWindow",
+    "NSWorkspace",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSGeometry",
+    "NSProcessInfo",
+    "NSString",
+] }
+# `cornerRadius` and `masksToBounds` on an effect view's layer.
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CALayer",
+    "objc2-core-foundation",
+] }
 
 [dev-dependencies]
 # The facade and the Noto fixtures, for the example; path only, dropped on
@@ -30,10 +85,14 @@ liminalkit-test-fonts = { workspace = true }
 [features]
 # Forward the application's semantic tree through the native-control host.
 accessibility = ["liminalkit-windowing/accessibility", "dep:accesskit"]
+# Linux: read dark mode, the accent colour, contrast and reduced motion from
+# the XDG desktop portal over D-Bus (zbus). Does nothing elsewhere.
+portal = ["dep:zbus", "dep:futures-lite"]
 
-# This crate does not inherit the workspace's `unsafe_code = "forbid"`: the
-# Windows backend talks to Win32 (window subclassing, raw child windows), and
+# This crate does not inherit the workspace's `unsafe_code = "forbid"`: its
+# backends talk to Win32, the Desktop Window Manager, AppKit and Wayland, and
 # `forbid` cannot be relaxed for one module. Unsafe stays denied everywhere
-# except `src/win.rs`, which is compiled on Windows only and opts in by name.
+# except `src/win.rs` and the per-system material backends, each compiled on
+# its own system only and each opting in by name in `src/lib.rs`.
 [lints.rust]
 unsafe_code = "deny"

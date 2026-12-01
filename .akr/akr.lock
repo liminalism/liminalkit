@@ -2,10 +2,10 @@ akr-lock 0.1
 project pixelkit
 
 build {
-    tool "akr 0.8.0"
+    tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:3afc57fc609e8497e04b11ba6b2e68cac6a70a251458e70ef04d6104407949e8"
+    source_graph "sha256:87e8592233bf099b1bd454751fab089ca42176166a4a76565b388f70be058d6e"
 }
 
 source ".akr/project.akr" {
@@ -14,8 +14,8 @@ source ".akr/project.akr" {
 }
 
 source ".akr/records/pixelkit/decisions.akr" {
-    hash "sha256:084409f89755afb31578ad5b4c7fb65049d26708c31c6eac270b83ff1ceb1347"
-    records 12
+    hash "sha256:7746798524c9e26d68a9cfca98425911ca710869919d21b09e83832b5cfcd222"
+    records 18
 }
 
 source ".akr/records/pixelkit/evidence.akr" {
@@ -23,14 +23,19 @@ source ".akr/records/pixelkit/evidence.akr" {
     records 38
 }
 
+source ".akr/records/pixelkit/milestones.akr" {
+    hash "sha256:5f256a28a436b996b06df2382b5ad0df948402accbe26fc0ba6953c60b78b858"
+    records 1
+}
+
 source ".akr/records/pixelkit/observations.akr" {
-    hash "sha256:d92dafafc63c5f2523eef8f2a6133252f5faff6e1300f4340d74fb96f8624773"
-    records 2
+    hash "sha256:28157db4e03e6d528951736cb578fc53e50d4cb26313d9d4b728aa3ac2ef8adc"
+    records 3
 }
 
 source ".akr/records/pixelkit/papercuts.akr" {
-    hash "sha256:6a2537b9899f41507367b750caf2d8f5fef07d55bded074212f7ad021e5cc754"
-    records 17
+    hash "sha256:b64e581889e3a1cdf1dd65b8e6db2a74733387fced14f3ebb3b82f1ae161734a"
+    records 18
 }
 
 source ".akr/records/pixelkit/policies.akr" {
@@ -44,8 +49,8 @@ source ".akr/records/pixelkit/questions.akr" {
 }
 
 source ".akr/records/pixelkit/work.akr" {
-    hash "sha256:ec7a92b172be94ac5f38a1994ccd5935c941b9b84fd648a247aa4652d034b0b7"
-    records 21
+    hash "sha256:277744ae85f69c094b91586b8fe213a363a16b5d3c6a087f37d9ab33107ffc6c"
+    records 27
 }
 
 resolution @pixelkit.decision.bidi-behind-feature/1 {
@@ -61,6 +66,12 @@ resolution @pixelkit.decision.bidi-behind-feature/1 {
 }
 
 resolution @pixelkit.decision.device-pixel-rects/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
+resolution @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1 {
     slot implements
     to @pixelkit.policy.explicit-state-toolkit/1
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
@@ -84,6 +95,24 @@ resolution @pixelkit.decision.game-ui-separate-crate-std-core/1 {
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
 }
 
+resolution @pixelkit.decision.game-vector-text-from-outlines/1 {
+    slot depends_on
+    to @pixelkit.decision.game-ui-gpu-output-is-backend-agnostic/1
+    hash "sha256:dfe334f78319e3b55bce8a0448e769a4e9c142c160128820df608cccb9f10aae"
+}
+
+resolution @pixelkit.decision.game-vector-text-from-outlines/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
+resolution @pixelkit.decision.gpu-text-curve-row-per-run/1 {
+    slot depends_on
+    to @pixelkit.decision.text-independent-of-effects/1
+    hash "sha256:b6855609d98087b0a09fda2d3669ae948f308d3ce93996789b9e7990853e0ea2"
+}
+
 resolution @pixelkit.decision.no-directmanipulation-yet/1 {
     slot supported_by
     to @pixelkit.observation.windows-touchpad-source-not-reported/1
@@ -102,7 +131,31 @@ resolution @pixelkit.decision.popups-claim-input-first/1 {
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
 }
 
+resolution @pixelkit.decision.see-through-window-needs-gpu-presenter/1 {
+    slot depends_on
+    to @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1
+    hash "sha256:8f16749472e2da47b2646fac6ed9abb0a3652a9c33196f4ffe54244bcb3a356d"
+}
+
+resolution @pixelkit.decision.string-cache-stays-default-text-path/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
 resolution @pixelkit.decision.test-fonts-unpublished-crate/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
+resolution @pixelkit.decision.text-independent-of-effects/1 {
+    slot depends_on
+    to @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1
+    hash "sha256:8f16749472e2da47b2646fac6ed9abb0a3652a9c33196f4ffe54244bcb3a356d"
+}
+
+resolution @pixelkit.decision.text-independent-of-effects/1 {
     slot implements
     to @pixelkit.policy.explicit-state-toolkit/1
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
@@ -150,6 +203,30 @@ resolution @pixelkit.work.adoptability-pass/1 {
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
 }
 
+resolution @pixelkit.work.effects-examples-docs/1 {
+    slot after
+    to @pixelkit.work.native-materials/1
+    hash "sha256:cc4a9856b05235b65925930e36c6168af6145f8c28a4520b9e8926d3693dbc20"
+}
+
+resolution @pixelkit.work.effects-examples-docs/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+}
+
+resolution @pixelkit.work.effects-software/1 {
+    slot implements
+    to @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1
+    hash "sha256:8f16749472e2da47b2646fac6ed9abb0a3652a9c33196f4ffe54244bcb3a356d"
+}
+
+resolution @pixelkit.work.effects-software/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+}
+
 resolution @pixelkit.work.game-ui-module/1 {
     slot implements
     to @pixelkit.decision.game-ui-gpu-output-is-backend-agnostic/1
@@ -168,6 +245,30 @@ resolution @pixelkit.work.game-ui-module/1 {
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
 }
 
+resolution @pixelkit.work.gpu-presenter/1 {
+    slot after
+    to @pixelkit.work.effects-software/1
+    hash "sha256:9c924a022b1a8d23ef6e4e235bd929f05ff9de0a91608dcd82695fbfbc693d91"
+}
+
+resolution @pixelkit.work.gpu-presenter/1 {
+    slot implements
+    to @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1
+    hash "sha256:8f16749472e2da47b2646fac6ed9abb0a3652a9c33196f4ffe54244bcb3a356d"
+}
+
+resolution @pixelkit.work.gpu-presenter/1 {
+    slot implements
+    to @pixelkit.decision.see-through-window-needs-gpu-presenter/1
+    hash "sha256:b6221bc4a6e37bab4607f1be311e32eb1a3e0d25aa3a31babf2cc804c2c0cc94"
+}
+
+resolution @pixelkit.work.gpu-presenter/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+}
+
 resolution @pixelkit.work.hardware-validation/1 {
     slot after
     to @pixelkit.work.adoptability-pass/1
@@ -183,13 +284,37 @@ resolution @pixelkit.work.native-controls-macos/1 {
 resolution @pixelkit.work.native-controls-macos/1 {
     slot depends_on
     to @pixelkit.decision.unsafe-only-in-native-windows-backend/1
-    hash "sha256:b668ff8243300ab87ad40e165707c49d066b9912279af767735842e8293eed70"
+    hash "sha256:78c4e7887cd604a2b07c6aa5ece1bd611b593589a22dfbebb24206f768ad7a14"
 }
 
 resolution @pixelkit.work.native-controls-windows/1 {
     slot implements
     to @pixelkit.decision.unsafe-only-in-native-windows-backend/1
-    hash "sha256:b668ff8243300ab87ad40e165707c49d066b9912279af767735842e8293eed70"
+    hash "sha256:78c4e7887cd604a2b07c6aa5ece1bd611b593589a22dfbebb24206f768ad7a14"
+}
+
+resolution @pixelkit.work.native-materials/1 {
+    slot after
+    to @pixelkit.work.gpu-presenter/1
+    hash "sha256:077f1f70fb3ae40e1ddf453690928dc804b9fbf4f97b7b62db58140fce5ebc3f"
+}
+
+resolution @pixelkit.work.native-materials/1 {
+    slot after
+    to @pixelkit.work.system-appearance/1
+    hash "sha256:72d0958a57c483a2463437345d055e2ec702504049f870dbc77b178e0482250d"
+}
+
+resolution @pixelkit.work.native-materials/1 {
+    slot implements
+    to @pixelkit.decision.see-through-window-needs-gpu-presenter/1
+    hash "sha256:b6221bc4a6e37bab4607f1be311e32eb1a3e0d25aa3a31babf2cc804c2c0cc94"
+}
+
+resolution @pixelkit.work.native-materials/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
 }
 
 resolution @pixelkit.work.performance-comparison/1 {
@@ -234,6 +359,18 @@ resolution @pixelkit.work.scroll-module/1 {
     hash "sha256:0de3790efefe5277e1bcb9e6c7a9bae730d409b421e9a72ce539d6b1aa0a1815"
 }
 
+resolution @pixelkit.work.system-appearance/1 {
+    slot after
+    to @pixelkit.work.effects-software/1
+    hash "sha256:9c924a022b1a8d23ef6e4e235bd929f05ff9de0a91608dcd82695fbfbc693d91"
+}
+
+resolution @pixelkit.work.system-appearance/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+}
+
 resolution @pixelkit.work.text-shaping-fallback/1 {
     slot after
     to @pixelkit.work.adoptability-pass/1
@@ -244,6 +381,30 @@ resolution @pixelkit.work.text-shaping-fallback/1 {
     slot implements
     to @pixelkit.policy.explicit-state-toolkit/1
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
+resolution @pixelkit.work.typeset-module/1 {
+    slot after
+    to @pixelkit.work.gpu-presenter/1
+    hash "sha256:077f1f70fb3ae40e1ddf453690928dc804b9fbf4f97b7b62db58140fce5ebc3f"
+}
+
+resolution @pixelkit.work.typeset-module/1 {
+    slot implements
+    to @pixelkit.decision.effects-own-crate-optional-gpu-presenter/1
+    hash "sha256:8f16749472e2da47b2646fac6ed9abb0a3652a9c33196f4ffe54244bcb3a356d"
+}
+
+resolution @pixelkit.work.typeset-module/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
+resolution @pixelkit.work.typeset-module/1 {
+    slot part_of
+    to @pixelkit.milestone.effects-materials/1
+    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
 }
 
 resolution @pixelkit.work.ui-capabilities/1 {
@@ -448,6 +609,11 @@ seal @pixelkit.evidence.workspace-lint-and-docs-clean/1 {
     hash "sha256:47d1305b38903083b0c6432c17d05320417d5991ffca8c845466b7b0d5606646"
 }
 
+seal @pixelkit.observation.recorded-backdrop-margin-differs-from-painting/1 {
+    state verified
+    hash "sha256:eb5a3db9643e001820f9015c69b1d518781457d4e58255237b6a0ae16444a3b9"
+}
+
 seal @pixelkit.observation.windows-touchpad-source-not-reported/1 {
     state verified
     hash "sha256:76708ddead53275cefba7f377488eb9f6754ac4e97ec783cce014b30068cc47e"
@@ -496,6 +662,11 @@ seal @pixelkit.papercut.during-an-interaction-state-audit-knowledge/1 {
 seal @pixelkit.papercut.during-the-first-pixelkit-planning-lookup-akr/1 {
     state verified
     hash "sha256:e968eba153f8a82e41bc3f364b402ae7bbd305e61633d951576931bff9036d18"
+}
+
+seal @pixelkit.papercut.ocr-plus-separated-figures-needs-two-full/1 {
+    state verified
+    hash "sha256:8c0f6445a59490cb9982b6f76dc7c7ca30efba5648d312eeda7e335412030a6c"
 }
 
 seal @pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 {

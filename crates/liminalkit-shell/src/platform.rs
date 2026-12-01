@@ -9,7 +9,16 @@
 //! `NSColor.controlAccentColor` or `NSBeep` needs an AppKit binding, which
 //! is exactly the footprint this keeps out until the app needs it.
 
+/// What the person has asked of their system: dark mode, an accent
+/// colour, reduced motion, reduced transparency, increased contrast. Hosts
+/// that can read it deliver it through `PixelApp::on_appearance`.
+pub use liminalkit_effects::theme::SystemAppearance;
+
 /// The system's accent color as `[r, g, b]`, or `None` when it is unknown.
+///
+/// Still a stub. A host that reads the system's settings delivers the
+/// accent, with the rest of [`SystemAppearance`], through
+/// `PixelApp::on_appearance`.
 ///
 /// macOS seam: resolve `NSColor.controlAccentColor` to RGB. Until then the
 /// app should fall back to its theme's accent.

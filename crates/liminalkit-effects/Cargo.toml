@@ -1,0 +1,34 @@
+[package]
+name = "liminalkit-effects"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "EXPERIMENTAL surface materials and effects for liminalkit: lit rounded surfaces, gradients, Gaussian shadows, tinted labels, focus rings, press and hover transitions, backdrop blur. One scalar specification drawn by CPU kernels or by a GPU from the reference WGSL; tweens and springs. No GPU dependency."
+keywords = ["gui", "effects", "materials", "shadow", "animation"]
+categories = ["gui", "rendering", "graphics"]
+
+[dependencies]
+liminalkit-raster = { workspace = true, optional = true }
+
+[dev-dependencies]
+# For the example sheet's captions.
+liminalkit-text = { workspace = true }
+liminalkit-test-fonts = { workspace = true }
+
+[features]
+default = ["raster"]
+# The CPU kernels, which paint through liminalkit-raster's `Painter`. Without
+# it the crate needs only std and keeps the material model, the scalar
+# specification, the instance layout and shader text, and the animation types:
+# what a host with its own renderer uses.
+raster = ["dep:liminalkit-raster"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "effects_sheet"
+required-features = ["raster"]

@@ -72,26 +72,57 @@
 //! and combos give it back to the canvas as soon as the interaction ends; a
 //! text field keeps it until Enter, Escape, or a click on the canvas.
 //!
+//! # System materials and appearance
+//!
+//! The same wrapper also reaches the materials the system draws and the
+//! settings the person has chosen. [`NativeControls::materials`] gives a
+//! [`NativeMaterials`]: a backdrop behind the window (Mica, vibrancy,
+//! compositor blur), the look of its frame, and materials behind regions of
+//! it. See [`material`]. And an application run under
+//! [`NativeControls::host`] is told the system's accent colour and its
+//! reduced-motion, reduced-transparency and increased-contrast settings
+//! through `PixelApp::on_appearance`, at start-up and when they change.
+//! EXPERIMENTAL, and on macOS and Linux untested on hardware.
+//!
 //! # Platforms
 //!
-//! | Platform | Native controls |
-//! |---|---|
-//! | Windows | Yes, through winsafe. |
-//! | macOS | Not yet: [`NativeControls::is_native`] is `false`. |
-//! | Linux, others | No: `is_native` is `false`. |
+//! | Platform | Native controls | System materials | Appearance settings |
+//! |---|---|---|---|
+//! | Windows | Yes, through winsafe. | Window backdrop and frame, Windows 11. | Yes. |
+//! | macOS | Not yet: [`NativeControls::is_native`] is `false`. | Backdrop, regions, Liquid Glass on 26. Untested. | Yes. Untested. |
+//! | Linux | No: `is_native` is `false`. | Compositor blur, where offered. Untested. | Through the portal, with the `portal` feature. Untested. |
+//! | Others | No. | No. | No. |
 //!
 //! # Unsafe
 //!
 //! Embedding child windows in a window another library created means
 //! subclassing its window procedure and creating raw controls, which Win32
-//! exposes only unsafely. That code is confined to one Windows-only module;
-//! the rest of the crate, and the rest of the workspace, denies it.
+//! exposes only unsafely; a system's materials are reached through its own
+//! interfaces, which Rust can only call unsafely too. That code is confined
+//! to one module for the Windows controls and one module per system for
+//! materials, each compiled only on its system and each stating at its top
+//! what its unsafe code relies on. The rest of the crate, and the rest of
+//! the workspace, denies it.
 
 mod host;
+pub mod material;
 mod model;
+// One backend for system materials per platform, each allowed the unsafe its
+// system's interfaces need; `material` holds what they share.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+mod linux_material;
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod mac_material;
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+mod no_material;
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod win;
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+mod win_material;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -100,6 +131,7 @@ use liminalkit_raster::Rect;
 use model::Model;
 
 pub use host::NativeHost;
+pub use material::{FrameCorners, FrameStyle, MaterialSupport, NativeMaterial, NativeMaterials};
 pub use model::{ControlId, ControlKind, NativeEvent};
 
 /// The winsafe this crate was built against, for applications that want to
@@ -109,6 +141,7 @@ pub use winsafe;
 
 pub(crate) struct Shared {
     pub(crate) model: RefCell<Model>,
+    pub(crate) materials: material::State,
     #[cfg(target_os = "windows")]
     pub(crate) win: win::State,
 }
@@ -156,9 +189,18 @@ impl NativeControls {
         NativeControls {
             shared: Rc::new(Shared {
                 model: RefCell::new(model),
+                materials: material::State::default(),
                 #[cfg(target_os = "windows")]
                 win: win::State::default(),
             }),
+        }
+    }
+
+    /// The system materials of the same window: its backdrop, its frame,
+    /// and regions of it. They work whether or not the controls are native.
+    pub fn materials(&self) -> NativeMaterials {
+        NativeMaterials {
+            shared: self.shared.clone(),
         }
     }
 

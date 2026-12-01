@@ -2,19 +2,7 @@
 
 use super::LayerUniforms;
 
-/// Signed distance from `p` to a rounded rectangle `left, top, right, bottom`
-/// with corner radius `corner`: negative inside.
-pub(crate) fn rounded_rect_distance(p: [f32; 2], rect: [f32; 4], corner: f32) -> f32 {
-    let half = [(rect[2] - rect[0]) / 2.0, (rect[3] - rect[1]) / 2.0];
-    let centre = [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0];
-    let corner = corner.min(half[0]).min(half[1]).max(0.0);
-    let q = [
-        (p[0] - centre[0]).abs() - (half[0] - corner),
-        (p[1] - centre[1]).abs() - (half[1] - corner),
-    ];
-    let outside = [q[0].max(0.0), q[1].max(0.0)];
-    (outside[0] * outside[0] + outside[1] * outside[1]).sqrt() + q[0].max(q[1]).min(0.0) - corner
-}
+pub(crate) use liminalkit_effects::sdf::rounded_rect_distance;
 
 /// Apply a layer's effects to one premultiplied texel.
 ///

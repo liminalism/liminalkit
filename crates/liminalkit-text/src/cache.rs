@@ -13,12 +13,13 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use liminalkit_raster::gamma::{self, CoverageCurve};
+use liminalkit_raster::gamma::CoverageCurve;
 use liminalkit_raster::{Painter, Rect};
 
 use crate::font::{FontSet, TextStyle};
 use crate::rendering::TextRendering;
 use crate::text::{self, RenderedText};
+use crate::typeset::{style_key, StyleKey, Typesetter};
 
 /// How many rendered strings to keep. A counter screen holds a few dozen
 /// distinct strings; this is generous enough never to thrash and small enough
@@ -56,7 +57,7 @@ pub struct TextCache {
     /// Nested by style so the inner map can look up an `Rc<str>` with `&str`.
     /// A tuple key would construct a fresh owned `String` on every cache
     /// hit — an allocation for every label on every frame.
-    entries: HashMap<u64, HashMap<Rc<str>, RenderedText>>,
+    entries: HashMap<StyleKey, HashMap<Rc<str>, RenderedText>>,
     entry_count: usize,
     bitmap_bytes: usize,
     /// Truncation results, keyed by string, column width and size.
@@ -67,34 +68,22 @@ pub struct TextCache {
     /// map with prefixes, and eviction (a wholesale clear) then threw away the
     /// strings actually on screen. The result of a truncation is one entry and
     /// is what gets asked for again next frame.
-    fitted: HashMap<(i32, u64), HashMap<Rc<str>, Rc<str>>>,
+    fitted: HashMap<(i32, StyleKey), HashMap<Rc<str>, Rc<str>>>,
     fitted_count: usize,
     fitted_bytes: usize,
     /// Wrap results, keyed by width and style; a paragraph redrawn every
     /// frame is wrapped once.
-    wrapped: HashMap<(i32, u64), HashMap<Rc<str>, Lines>>,
+    wrapped: HashMap<(i32, StyleKey), HashMap<Rc<str>, Lines>>,
     wrapped_count: usize,
     rendering: TextRendering,
-    /// Coverage curves by text and background lightness ([`gamma::luma`]),
-    /// built on first use. A screen uses a handful of pairs; the map is
-    /// cleared if it ever holds [`CURVE_LIMIT`]. Empty when `rendering` does
-    /// not correct coverage.
-    curves: HashMap<(u8, u8), Box<CoverageCurve>>,
+    /// Shaping, layouts, glyph masks and coverage curves. Measuring,
+    /// truncating and choosing a curve go through it, so a string measured
+    /// here and set there is shaped once.
+    typesetter: Typesetter,
 }
-
-/// More text-and-background pairs than any screen draws: 256 KiB of tables.
-const CURVE_LIMIT: usize = 1024;
 
 /// Byte ranges of the lines a string wraps into.
 pub type Lines = Rc<[std::ops::Range<usize>]>;
-
-/// The cache key for a style: face, size to a tenth of a pixel, tracking to
-/// a thousandth of an em.
-fn style_key(style: TextStyle) -> u64 {
-    let size = (style.size * 10.0).round().max(0.0) as u64;
-    let tracking = ((style.tracking * 1000.0).round() as i64 + (1 << 20)) as u64;
-    (u64::from(style.face.0) << 56) | (tracking << 24) | (size & 0x00ff_ffff)
-}
 
 impl TextCache {
     pub fn new(fonts: &'static FontSet) -> TextCache {
@@ -121,7 +110,7 @@ impl TextCache {
             wrapped: HashMap::new(),
             wrapped_count: 0,
             rendering: TextRendering::default(),
-            curves: HashMap::new(),
+            typesetter: Typesetter::new(fonts),
         }
     }
 
@@ -143,11 +132,14 @@ impl TextCache {
             self.entry_count = 0;
             self.bitmap_bytes = 0;
         }
-        if rendering.gamma != self.rendering.gamma || rendering.contrast != self.rendering.contrast
-        {
-            self.curves.clear();
-        }
+        self.typesetter.set_rendering(rendering);
         self.rendering = rendering;
+    }
+
+    /// The layered typesetter this cache shares its shaping with: layouts,
+    /// metrics, carets and painted text. See [`crate::typeset`].
+    pub fn typesetter(&mut self) -> &mut Typesetter {
+        &mut self.typesetter
     }
 
     pub fn rendering(&self) -> TextRendering {
@@ -163,49 +155,7 @@ impl TextCache {
     /// clipped, or a transparent layer) the text colour's opposite stands in,
     /// as in Skia.
     fn curve(&mut self, painter: &Painter<'_>, color: u32, area: Rect) -> Option<CoverageCurve> {
-        if !self.rendering.corrects_coverage() {
-            return None;
-        }
-        let TextRendering {
-            gamma, contrast, ..
-        } = self.rendering;
-        let text = gamma::luma(color, gamma);
-        let mut corners = [0u8; 4];
-        let mut count = 0;
-        // Corners are nearly always one colour; convert each colour once.
-        let mut last: Option<(u32, u8)> = None;
-        for (x, y) in [
-            (area.x, area.y),
-            (area.right() - 1, area.y),
-            (area.x, area.bottom() - 1),
-            (area.right() - 1, area.bottom() - 1),
-        ] {
-            if let Some(pixel) = painter.backdrop(x, y) {
-                let luma = match last {
-                    Some((seen, luma)) if seen == pixel => luma,
-                    _ => gamma::luma(pixel, gamma),
-                };
-                last = Some((pixel, luma));
-                corners[count] = luma;
-                count += 1;
-            }
-        }
-        let corners = &mut corners[..count];
-        corners.sort_unstable();
-        let background = match count {
-            0 => gamma::opposite(text),
-            _ if count % 2 == 1 => corners[count / 2],
-            _ => ((u16::from(corners[count / 2 - 1]) + u16::from(corners[count / 2])) / 2) as u8,
-        };
-        if self.curves.len() >= CURVE_LIMIT {
-            self.curves.clear();
-        }
-        Some(
-            **self
-                .curves
-                .entry((text, background))
-                .or_insert_with(|| Box::new(gamma::curve(text, background, gamma, contrast))),
-        )
+        self.typesetter.curve_over(painter, color, area, None)
     }
 
     /// Line ranges for `text` wrapped into `width` pixels, cached.
@@ -296,9 +246,10 @@ impl TextCache {
             .expect("rendered text was inserted")
     }
 
-    /// Width in pixels, without drawing.
+    /// Width in pixels, without drawing and without rasterizing: the string
+    /// is shaped (once, then cached) and its advances are summed.
     pub fn measure(&mut self, text: &str, style: TextStyle) -> i32 {
-        self.rendered(text, style).advance.ceil() as i32
+        self.typesetter.advance(text, style).ceil() as i32
     }
 
     /// Distance from the top of a line to its baseline.
@@ -503,7 +454,9 @@ impl TextCache {
         // ask for again, and assumes shaping a prefix gives the same advances
         // as shaping the whole string.
         let budget = (width - ellipsis) as f32;
-        let kept = text::shape(self.fonts, style, text)
+        let kept = self
+            .typesetter
+            .shaped(text, style)
             .fit(budget, style.size)
             .unwrap_or(text.len());
 
@@ -559,15 +512,15 @@ mod tests {
     fn the_cache_reuses_a_string_rather_than_reshaping_it() {
         let mut cache = cache();
         assert!(cache.is_empty());
-        cache.measure("ผัดกะเพรา", style(24.0));
+        cache.baseline("ผัดกะเพรา", style(24.0));
         assert_eq!(cache.len(), 1);
-        cache.measure("ผัดกะเพรา", style(24.0));
+        cache.baseline("ผัดกะเพรา", style(24.0));
         assert_eq!(
             cache.len(),
             1,
             "the same string at the same size is one entry"
         );
-        cache.measure("ผัดกะเพรา", style(26.0));
+        cache.baseline("ผัดกะเพรา", style(26.0));
         assert_eq!(cache.len(), 2, "a different size is a different rendering");
     }
 
@@ -575,11 +528,24 @@ mod tests {
     fn the_cache_is_bounded() {
         let mut cache = TextCache::with_limits(set(), CACHE_LIMIT, BITMAP_BUDGET);
         for index in 0..CACHE_LIMIT + 10 {
-            cache.measure(&format!("{index}"), style(20.0));
+            cache.baseline(&format!("{index}"), style(20.0));
         }
         assert!(cache.len() <= CACHE_LIMIT);
         assert!(cache.bitmap_bytes() <= BITMAP_BUDGET);
         assert!(cache.evictions() >= 1);
+    }
+
+    #[test]
+    fn measuring_rasterizes_nothing() {
+        let mut cache = cache();
+        let width = cache.measure("ผัดกะเพรา 45.00", style(24.0));
+        assert!(width > 0);
+        assert!(cache.is_empty());
+        assert_eq!(cache.bitmap_bytes(), 0);
+        // And it is the number the rasterizer reports for the same string.
+        let rendered = text::render(set(), style(24.0), "ผัดกะเพรา 45.00");
+        assert_eq!(width, rendered.advance.ceil() as i32);
+        assert_eq!(cache.typesetter().stats().shapings, 1);
     }
 
     #[test]
@@ -784,7 +750,7 @@ mod tests {
     #[test]
     fn changing_only_the_blend_keeps_the_rendered_strings() {
         let mut cache = cache();
-        cache.measure("Settings", style(15.0));
+        cache.baseline("Settings", style(15.0));
         cache.set_rendering(TextRendering::DEFAULT.with_gamma(2.2, 0.0));
         assert_eq!(cache.len(), 1, "a new gamma re-rasterizes nothing");
         cache.set_rendering(cache.rendering().with_hinting(crate::Hinting::Vertical));

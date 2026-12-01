@@ -46,14 +46,21 @@
 //! [`world`]: the parts a game with its own interface renderer can use.
 
 pub mod anchor;
-pub mod anim;
 pub mod effect;
-pub mod geom;
 pub mod gpu;
 pub mod math;
 pub mod notify;
+pub mod vector;
 pub mod view;
 pub mod world;
+
+/// Tweens, springs, curves and envelopes. These live in `liminalkit-effects`,
+/// which the widget crate's materials animate with too, and are the same
+/// types under either path.
+pub use liminalkit_effects::anim;
+/// Rectangles and colours in floating point; from `liminalkit-effects`, like
+/// [`anim`].
+pub use liminalkit_effects::geom;
 
 #[cfg(feature = "surfaces")]
 pub mod composite;

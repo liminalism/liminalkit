@@ -26,7 +26,7 @@ pub use clipboard::Clipboard;
 pub use cursor::CursorShape;
 pub use frame_log::{FrameSnapshot, FrameTimer, PhaseStats};
 pub use input::{CanScroll, Input, KeyInput, Modifiers, MouseButton, ScrollBoundary};
-pub use platform::{beep, system_accent};
+pub use platform::{beep, system_accent, SystemAppearance};
 pub use present::{PresentError, Presenter, PresenterBackend};
 pub use scale::Scale;
 pub use scroll::{GesturePhase, ScrollSettings, WheelSample};

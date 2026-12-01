@@ -7,6 +7,7 @@
 //! warning/danger) and a theme field per combination would be a worse API
 //! than passing the colour.
 
+use crate::material::Look;
 use crate::widget::Ui;
 use liminalkit_raster::Rect;
 use liminalkit_text::{Align, TextStyle};
@@ -51,7 +52,14 @@ impl Ui<'_> {
             colours.edge
         };
         let radius = self.px(colours.radius);
-        if radius > 0 {
+        // As a material: raised, and held down while active.
+        let look = Look::Raised {
+            hover: if hovered { 1.0 } else { 0.0 },
+            press: if active { 1.0 } else { 0.0 },
+        };
+        if self.styled(area, Some(radius), fill, edge, look, false) {
+            // Drawn.
+        } else if radius > 0 {
             let hairline = self.scale.hairline();
             self.rounded(area, radius, hairline, fill, edge);
         } else {
@@ -228,8 +236,10 @@ impl Ui<'_> {
         edge: u32,
         dot: bool,
     ) {
-        self.painter.fill_rect(area, fill);
-        self.painter.stroke_rect(area, self.scale.hairline(), edge);
+        if !self.styled(area, Some(area.h), fill, edge, Look::Flat, false) {
+            self.painter.fill_rect(area, fill);
+            self.painter.stroke_rect(area, self.scale.hairline(), edge);
+        }
         let pad = self.px(10);
         let mut inner = Rect::new(area.x + pad, area.y, (area.w - pad * 2).max(0), area.h);
         if dot {
@@ -246,12 +256,15 @@ impl Ui<'_> {
     /// A bordered, square-cornered panel with an optional soft shadow.
     /// Returns the area inside the border.
     pub fn flat_panel(&mut self, area: Rect, fill: u32, edge: u32, shadow: bool) -> Rect {
+        let hair = self.scale.hairline();
+        if shadow && self.lifted(area, 0, fill, edge, 1.5) {
+            return area.inset(hair);
+        }
         if shadow {
             self.painter
                 .shadow_rect(area, self.px(2), self.px(4), 0x1f262a, 24);
         }
         self.painter.fill_rect(area, fill);
-        let hair = self.scale.hairline();
         self.painter.stroke_rect(area, hair, edge);
         area.inset(hair)
     }

@@ -45,7 +45,9 @@ impl<A: PixelApp> PixelApp for NativeHost<A> {
     fn render(&mut self, buffer: &mut WindowBuffer, scale: Scale) {
         let shared = &self.controls.shared;
         shared.model.borrow_mut().begin_frame();
+        shared.materials.begin_frame();
         self.app.render(buffer, scale);
+        shared.materials.end_frame(f64::from(scale.0));
         // The borrow ends before the platform is touched: changing a control
         // makes it notify its parent synchronously, and that lands back in
         // the model.
@@ -59,6 +61,9 @@ impl<A: PixelApp> PixelApp for NativeHost<A> {
 
     fn on_native_window(&mut self, window: &Window) {
         self.app.on_native_window(window);
+        // Without system materials the application draws its own; that is
+        // the ordinary case on most systems and not worth reporting.
+        let _ = self.controls.shared.materials.attach(window);
         #[cfg(target_os = "windows")]
         if self.controls.is_native() {
             if let Err(error) = crate::win::attach(&self.controls.shared, window) {
@@ -71,6 +76,7 @@ impl<A: PixelApp> PixelApp for NativeHost<A> {
 
     fn on_exit(&mut self) {
         self.app.on_exit();
+        self.controls.shared.materials.detach();
         #[cfg(target_os = "windows")]
         crate::win::detach(&self.controls.shared);
     }
@@ -142,7 +148,24 @@ impl<A: PixelApp> PixelApp for NativeHost<A> {
         if let Some(settings) = crate::win::take_scroll_settings(&self.controls.shared) {
             self.app.on_scroll_settings(&settings);
         }
+        #[cfg(target_os = "windows")]
+        if let Some(appearance) = crate::win::take_appearance(&self.controls.shared) {
+            self.app.on_appearance(&appearance);
+        }
+        if let Some(appearance) = self.controls.shared.materials.take_appearance() {
+            self.app.on_appearance(&appearance);
+        }
         self.app.on_frame(frame);
+    }
+    fn on_appearance(&mut self, appearance: &liminalkit_shell::SystemAppearance) {
+        self.app.on_appearance(appearance);
+    }
+    fn on_presenter(&mut self, backend: liminalkit_shell::PresenterBackend, see_through: bool) {
+        self.controls.shared.materials.set_see_through(see_through);
+        self.app.on_presenter(backend, see_through);
+    }
+    fn effects(&self) -> Option<&liminalkit_effects::frame::EffectFrame> {
+        self.app.effects()
     }
     fn on_wheel(&mut self, sample: &WheelSample) {
         #[cfg(target_os = "windows")]

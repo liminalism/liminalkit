@@ -21,18 +21,36 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --features liminalkit/accessibility,liminalkit/bidi,liminalkit/game -- -D warnings
+        run: cargo clippy --workspace --all-targets --features liminalkit/accessibility,liminalkit/bidi,liminalkit/game,liminalkit/gpu -- -D warnings
       - name: Test
         run: cargo test --workspace
       - name: Test the game crate's std-only core
         run: cargo test -p liminalkit-game --no-default-features
       - name: Game example renders
         run: cargo run --release -p liminalkit --example planet --features game -- --frames 30
+      # The WGSL is validated by naga in `cargo test --workspace`; this builds
+      # the lab's `--gpu` path, which needs a window to run.
+      - name: Material lab builds with the GPU presenter
+        run: cargo build -p liminalkit --example material_lab --features gpu
+      - name: Type lab renders, painted and recorded
+        run: |
+          cargo run -p liminalkit --example type_lab -- --png target/type_lab.png
+          cargo run -p liminalkit --example type_lab -- --png target/type_lab_recorded.png --recorded
+          cmp target/type_lab.png target/type_lab_recorded.png
+      - name: Effects without the raster feature
+        run: cargo test -p liminalkit-effects --no-default-features
+      # The GPU against the CPU on Mesa's software Vulkan (lavapipe). Not yet
+      # seen to pass on this runner, so it reports without failing the job.
+      - name: GPU parity on a software adapter
+        continue-on-error: true
+        run: |
+          sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+          WGPU_BACKEND=vulkan cargo test -p liminalkit-gpu --test parity -- --ignored --nocapture
       - name: Test with bidi
         run: cargo test -p liminalkit-text --features bidi
       - name: Test with accessibility
         run: cargo test -p liminalkit -p liminalkit-ui --features liminalkit/accessibility,liminalkit-ui/accessibility
       - name: Docs
-        run: cargo doc --workspace --no-deps --features liminalkit/accessibility,liminalkit/bidi,liminalkit/game
+        run: cargo doc --workspace --no-deps --features liminalkit/accessibility,liminalkit/bidi,liminalkit/game,liminalkit/gpu
       - name: Gallery renders
         run: cargo run -p liminalkit-ui --example gallery -- 2.0

@@ -12,11 +12,14 @@ use liminalkit_raster::kernel::{CoverageBitmap, FillRule, RasterKernel};
 use std::collections::BTreeMap;
 
 use crate::sfnt::Outline;
+use crate::typeset::FontFeatures;
 
 /// A stretch of text drawn by one face.
 #[derive(Debug)]
 pub struct TextRun {
     pub face: &'static Face,
+    /// The same face as an id in the [`FontSet`] it was shaped against.
+    pub id: FaceId,
     pub glyphs: Vec<ShapedGlyph>,
 }
 
@@ -27,7 +30,7 @@ impl TextRun {
     }
 
     /// Design units to pixels for this run's face.
-    fn scale(&self, size_px: f32) -> f32 {
+    pub(crate) fn scale(&self, size_px: f32) -> f32 {
         size_px / self.face.units_per_em()
     }
 }
@@ -46,7 +49,7 @@ pub struct ShapedText {
 /// Shape a string with `style`'s face (and its fallbacks), splitting it into
 /// runs by face and recording the style's tracking.
 pub fn shape(set: &FontSet, style: TextStyle, text: &str) -> ShapedText {
-    let mut shaped = shape_face(set, style.face, text);
+    let mut shaped = shape_face_with(set, style.face, style.features, text);
     shaped.tracking = style.tracking;
     shaped
 }
@@ -66,6 +69,16 @@ pub fn shape(set: &FontSet, style: TextStyle, text: &str) -> ShapedText {
 /// order. Clusters always index the logical string, so [`ShapedText::fit`]
 /// and [`wrap`] are unaffected.
 pub fn shape_face(set: &FontSet, face_id: FaceId, text: &str) -> ShapedText {
+    shape_face_with(set, face_id, FontFeatures::DEFAULT, text)
+}
+
+/// [`shape_face`] with a chosen set of optional OpenType features.
+pub fn shape_face_with(
+    set: &FontSet,
+    face_id: FaceId,
+    features: FontFeatures,
+    text: &str,
+) -> ShapedText {
     let mut runs: Vec<TextRun> = Vec::new();
 
     #[cfg(feature = "bidi")]
@@ -76,10 +89,18 @@ pub fn shape_face(set: &FontSet, face_id: FaceId, text: &str) -> ShapedText {
     match spans {
         Some(spans) => {
             for (range, rtl) in spans {
-                shape_span(set, face_id, text, range, rtl, &mut runs);
+                shape_span(set, face_id, features, text, range, rtl, &mut runs);
             }
         }
-        None => shape_span(set, face_id, text, 0..text.len(), false, &mut runs),
+        None => shape_span(
+            set,
+            face_id,
+            features,
+            text,
+            0..text.len(),
+            false,
+            &mut runs,
+        ),
     }
 
     let spacing_slots = runs
@@ -103,13 +124,14 @@ pub fn shape_face(set: &FontSet, face_id: FaceId, text: &str) -> ShapedText {
 fn shape_span(
     set: &FontSet,
     face_id: FaceId,
+    features: FontFeatures,
     text: &str,
     range: std::ops::Range<usize>,
     rtl: bool,
     runs: &mut Vec<TextRun>,
 ) {
-    // (face, start, end) in logical order.
-    let mut pieces: Vec<(&'static Face, usize, usize)> = Vec::new();
+    // (face, id, start, end) in logical order.
+    let mut pieces: Vec<(&'static Face, FaceId, usize, usize)> = Vec::new();
     for (offset, character) in text[range.clone()].char_indices() {
         // A direction control draws nothing and must not split or start a
         // run; the face's shaper skips it when it falls inside one.
@@ -117,30 +139,30 @@ fn shape_span(
             continue;
         }
         let offset = range.start + offset;
-        let (face, _) = set.face_for(face_id, character);
+        let (face, id) = set.face_for(face_id, character);
         let end = offset + character.len_utf8();
         match pieces.last_mut() {
-            Some((run_face, _, run_end)) if std::ptr::eq(*run_face, face) => *run_end = end,
-            _ => pieces.push((face, offset, end)),
+            Some((run_face, _, _, run_end)) if std::ptr::eq(*run_face, face) => *run_end = end,
+            _ => pieces.push((face, id, offset, end)),
         }
     }
     if rtl {
         pieces.reverse();
     }
-    for (face, start, end) in pieces {
+    for (face, id, start, end) in pieces {
         let glyphs = if rtl {
             #[cfg(feature = "bidi")]
             {
-                face.shape_run(&bidi::mirrored(&text[start..end]), start, true)
+                face.shape_run_with(&bidi::mirrored(&text[start..end]), start, true, features)
             }
             #[cfg(not(feature = "bidi"))]
             {
-                face.shape_run(&text[start..end], start, true)
+                face.shape_run_with(&text[start..end], start, true, features)
             }
         } else {
-            face.shape(&text[start..end], start)
+            face.shape_run_with(&text[start..end], start, false, features)
         };
-        runs.push(TextRun { face, glyphs });
+        runs.push(TextRun { face, id, glyphs });
     }
 }
 
@@ -190,6 +212,29 @@ mod bidi {
 }
 
 impl ShapedText {
+    /// Each cluster's byte offset and advance in pixels, tracking included,
+    /// in logical order.
+    ///
+    /// Summed per cluster: two glyphs from one character (SARA AM) must be
+    /// kept or dropped together, and a mark has no advance of its own to
+    /// account for separately.
+    pub fn cluster_advances(&self, size_px: f32) -> Vec<(usize, f32)> {
+        let tracking = self.tracking * size_px;
+        let mut clusters: BTreeMap<usize, f32> = BTreeMap::new();
+        for run in &self.runs {
+            let scale = run.scale(size_px);
+            for glyph in &run.glyphs {
+                let spacing = if run.face.is_mark(glyph.glyph) {
+                    0.0
+                } else {
+                    tracking
+                };
+                *clusters.entry(glyph.cluster).or_insert(0.0) += glyph.x_advance * scale + spacing;
+            }
+        }
+        clusters.into_iter().collect()
+    }
+
     pub fn with_tracking(mut self, tracking_em: f32) -> ShapedText {
         self.tracking = tracking_em;
         self
@@ -239,25 +284,8 @@ impl ShapedText {
     /// assumes shaping a prefix gives the same advances as shaping the whole —
     /// which contextual substitution does not owe anyone.
     pub fn fit(&self, max_width_px: f32, size_px: f32) -> Option<usize> {
-        // Summed per cluster: two glyphs from one character (SARA AM) must be
-        // kept or dropped together, and a mark has no advance of its own to
-        // account for separately.
-        let tracking = self.tracking * size_px;
-        let mut clusters: BTreeMap<usize, f32> = BTreeMap::new();
-        for run in &self.runs {
-            let scale = run.scale(size_px);
-            for glyph in &run.glyphs {
-                let spacing = if run.face.is_mark(glyph.glyph) {
-                    0.0
-                } else {
-                    tracking
-                };
-                *clusters.entry(glyph.cluster).or_insert(0.0) += glyph.x_advance * scale + spacing;
-            }
-        }
-
         let mut used = 0.0f32;
-        for (offset, advance) in clusters {
+        for (offset, advance) in self.cluster_advances(size_px) {
             if used + advance > max_width_px {
                 return Some(offset);
             }
@@ -417,35 +445,32 @@ pub fn render_shaped_with(
         let scale = run.scale(size_px);
         for glyph in &run.glyphs {
             let x = pen + glyph.x_offset * scale;
-            if let Some(outline) = run.face.outline(glyph.glyph) {
-                points.clear();
-                subpaths.clear();
-                match grid {
-                    None => {
-                        let y = baseline_y - glyph.y_offset * scale;
-                        flatten(&outline, &mut points, &mut subpaths, |px, py| {
-                            [x + px * scale, y - py * scale]
-                        });
-                    }
-                    Some(grid) => {
-                        flatten(&outline, &mut points, &mut subpaths, |px, py| {
-                            [x + px * scale, baseline_y - grid.map(py + glyph.y_offset)]
-                        });
-                    }
-                }
-                embolden_horizontally(&mut points, &subpaths, darkening);
-                if !subpaths.is_empty() {
-                    kernel.fill(
-                        &points,
-                        &subpaths,
-                        width,
-                        height,
-                        FillRule::NonZero,
-                        |row, x0, x1, coverage| {
-                            bitmap.blend_max_row(x0, row, &coverage[x0..=x1]);
-                        },
-                    );
-                }
+            let placement = GlyphPlacement {
+                x,
+                baseline_y,
+                rise: glyph.y_offset,
+                scale,
+                grid: grid.as_ref(),
+                darkening,
+            };
+            let outlined = glyph_polylines(
+                run.face,
+                glyph.glyph,
+                &placement,
+                &mut points,
+                &mut subpaths,
+            );
+            if outlined && !subpaths.is_empty() {
+                kernel.fill(
+                    &points,
+                    &subpaths,
+                    width,
+                    height,
+                    FillRule::NonZero,
+                    |row, x0, x1, coverage| {
+                        bitmap.blend_max_row(x0, row, &coverage[x0..=x1]);
+                    },
+                );
             }
             pen += glyph.x_advance * scale;
             if !run.face.is_mark(glyph.glyph) {
@@ -460,6 +485,66 @@ pub fn render_shaped_with(
         baseline_y: baseline_y as i32,
         advance,
     }
+}
+
+/// Where and how one glyph's outline is put on the pixel grid.
+pub(crate) struct GlyphPlacement<'a> {
+    /// Pen position plus the glyph's own x offset, in pixels.
+    pub x: f32,
+    /// The baseline's y, in pixels (y down).
+    pub baseline_y: f32,
+    /// The glyph's y offset above the baseline, in design units: a mark's
+    /// attachment height.
+    pub rise: f32,
+    /// Design units to pixels.
+    pub scale: f32,
+    /// The face's vertical grid when hinting is on.
+    pub grid: Option<&'a VerticalGrid>,
+    /// Stem darkening in pixels.
+    pub darkening: f32,
+}
+
+/// One glyph's outline as device-space polylines, hinted and darkened as
+/// `placement` says. `points` and `subpaths` are cleared first. Returns
+/// `false` for a glyph with no outline (a space).
+///
+/// The string rasterizer and the per-glyph cache both come through here, so a
+/// glyph has one shape whichever of them draws it.
+pub(crate) fn glyph_polylines(
+    face: &Face,
+    glyph: u16,
+    placement: &GlyphPlacement<'_>,
+    points: &mut Vec<[f32; 2]>,
+    subpaths: &mut Vec<(usize, usize)>,
+) -> bool {
+    points.clear();
+    subpaths.clear();
+    let Some(outline) = face.outline(glyph) else {
+        return false;
+    };
+    let GlyphPlacement {
+        x,
+        baseline_y,
+        rise,
+        scale,
+        grid,
+        darkening,
+    } = *placement;
+    match grid {
+        None => {
+            let y = baseline_y - rise * scale;
+            flatten(&outline, points, subpaths, |px, py| {
+                [x + px * scale, y - py * scale]
+            });
+        }
+        Some(grid) => {
+            flatten(&outline, points, subpaths, |px, py| {
+                [x + px * scale, baseline_y - grid.map(py + rise)]
+            });
+        }
+    }
+    embolden_horizontally(points, subpaths, darkening);
+    true
 }
 
 /// Flatten a glyph outline into device-space polylines.
@@ -581,82 +666,14 @@ pub fn wrap(
     text: &str,
     max_width_px: f32,
 ) -> Vec<std::ops::Range<usize>> {
-    if text.is_empty() {
-        // One empty line, not zero lines: an empty string still occupies a
-        // row on a receipt.
-        return vec![std::ops::Range { start: 0, end: 0 }];
-    }
-    // Shape once and take per-cluster advances from that, exactly as `fit`
-    // does. Measuring every prefix by reshaping is quadratic — a paragraph of
-    // forty words was costing a millisecond a frame per paragraph.
-    let shaped = shape(set, style, text);
-    let size_px = style.size;
-    let tracking = shaped.tracking * size_px;
-    let mut clusters: BTreeMap<usize, f32> = BTreeMap::new();
-    for run in &shaped.runs {
-        let scale = run.scale(size_px);
-        for glyph in &run.glyphs {
-            let spacing = if run.face.is_mark(glyph.glyph) {
-                0.0
-            } else {
-                tracking
-            };
-            *clusters.entry(glyph.cluster).or_insert(0.0) += glyph.x_advance * scale + spacing;
-        }
-    }
-    let clusters: Vec<(usize, f32)> = clusters.into_iter().collect();
-
-    let mut lines = Vec::new();
-    let mut line_start = 0usize;
-    let mut used = 0.0f32;
-    let mut last_space: Option<usize> = None;
-    let mut index = 0usize;
-    while index < clusters.len() {
-        let (offset, advance) = clusters[index];
-        let character = text[offset..].chars().next().unwrap_or(' ');
-        if character == ' ' {
-            last_space = Some(offset);
-        }
-        if used + advance > max_width_px && offset > line_start {
-            let mut split = match last_space {
-                Some(space) if space > line_start => space + 1,
-                _ => offset,
-            };
-            // Rule 1: walk back off any combining marks.
-            while split > line_start
-                && text[split..]
-                    .chars()
-                    .next()
-                    .is_some_and(font::is_thai_combining)
-            {
-                split -= text[..split]
-                    .chars()
-                    .next_back()
-                    .map(char::len_utf8)
-                    .unwrap_or(1);
-            }
-            if split <= line_start {
-                split = offset;
-            }
-            lines.push(line_start..split);
-            line_start = split;
-            last_space = None;
-            // Re-measure from the new start.
-            index = clusters
-                .iter()
-                .position(|(o, _)| *o >= split)
-                .unwrap_or(clusters.len());
-            used = 0.0;
-            continue;
-        }
-        used += advance;
-        index += 1;
-    }
-
-    if line_start < text.len() || lines.is_empty() {
-        lines.push(line_start..text.len());
-    }
-    lines
+    crate::typeset::paragraph::break_lines(
+        set,
+        style,
+        text,
+        max_width_px,
+        crate::typeset::BreakMode::Greedy,
+        &crate::typeset::paragraph::SpacesOnly,
+    )
 }
 
 #[cfg(test)]

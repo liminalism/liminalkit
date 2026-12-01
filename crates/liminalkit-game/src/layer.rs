@@ -97,6 +97,11 @@ pub struct Layer {
     pub interaction: Interaction,
     /// Not drawn and not hit.
     pub hidden: bool,
+    /// Text a GPU host draws from its outlines, over the painted content:
+    /// sharp however the layer is warped. `None`, as it starts, for a layer
+    /// whose text is all in what it painted. See [`crate::vector`]; the CPU
+    /// compositor does not draw it.
+    pub vector_text: Option<crate::vector::VectorText>,
     resolved: Resolved,
 }
 
@@ -119,6 +124,7 @@ impl Layer {
             glint_px: 3.0,
             interaction: Interaction::default(),
             hidden: false,
+            vector_text: None,
             resolved: Effects::default().resolve(
                 None,
                 Shape {

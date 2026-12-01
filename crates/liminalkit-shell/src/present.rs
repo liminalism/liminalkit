@@ -39,4 +39,25 @@ pub trait Presenter {
     /// Copy the whole buffer to the window. `buffer` matches the last resize.
     fn present(&mut self, buffer: &WindowBuffer) -> Result<(), PresentError>;
     fn backend(&self) -> PresenterBackend;
+
+    /// Present a frame whose effects were recorded and not painted: draw
+    /// `effects` in order, then `buffer` on top. `buffer` is then
+    /// premultiplied ARGB, clear wherever nothing was painted. Only a
+    /// presenter whose [`backend`](Presenter::backend) is
+    /// [`PresenterBackend::Gpu`] is given effects; the default ignores them
+    /// and presents the buffer.
+    fn present_frame(
+        &mut self,
+        buffer: &WindowBuffer,
+        effects: Option<&liminalkit_effects::frame::EffectFrame>,
+    ) -> Result<(), PresentError> {
+        let _ = effects;
+        self.present(buffer)
+    }
+
+    /// Whether what is left clear in a premultiplied frame shows the
+    /// desktop, or the system's own material, through the window.
+    fn see_through(&self) -> bool {
+        false
+    }
 }

@@ -6,6 +6,11 @@
 //! "placed this frame means visible", "a programmatic change is not an
 //! event", "only differences are sent" — is tested on every platform.
 
+// Only the Windows backend reports what the user did to a control so far, so
+// off Windows the half of the model that takes those reports has no caller
+// outside its tests.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+
 use std::collections::VecDeque;
 
 use liminalkit_raster::Rect;

@@ -11,6 +11,9 @@ keywords = ["gui", "game", "hud", "animation", "immediate-mode"]
 categories = ["gui", "game-development", "rendering"]
 
 [dependencies]
+# Tweens, springs, float rectangles and colours, and the rounded-rectangle
+# distance: std only with its default features off, as this crate's core is.
+liminalkit-effects = { workspace = true }
 liminalkit-raster = { workspace = true, optional = true }
 liminalkit-text = { workspace = true, optional = true }
 liminalkit-shell = { workspace = true, optional = true }

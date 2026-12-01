@@ -36,6 +36,7 @@ use std::rc::Rc;
 
 use liminalkit_raster::Rect;
 use liminalkit_shell::scroll::{ScrollSettings, SourceHint, WheelLines, WheelSample, WheelUnit};
+use liminalkit_shell::SystemAppearance;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 use winsafe::guard::DeleteObjectGuard;
@@ -89,6 +90,9 @@ pub(crate) struct State {
     /// The system's wheel settings, freshly read and not yet handed to the
     /// application.
     pub(crate) wheel_settings: Cell<Option<ScrollSettings>>,
+    /// What the person has asked of the system, freshly read and not yet
+    /// handed to the application.
+    pub(crate) appearance: Cell<Option<SystemAppearance>>,
     /// Wheel messages seen on their way to winit: the raw delta, and whether
     /// the system said a touchpad sent it. winit's event for the same
     /// message arrives while it is still being dispatched, so the newest
@@ -101,6 +105,22 @@ const WM_MOUSEWHEEL: u32 = 0x020A;
 const WM_MOUSEHWHEEL: u32 = 0x020E;
 const SPI_GETWHEELSCROLLLINES: u32 = 0x0068;
 const SPI_GETWHEELSCROLLCHARS: u32 = 0x006C;
+const SPI_GETHIGHCONTRAST: u32 = 0x0042;
+const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+/// `HIGHCONTRASTW::dwFlags`: high contrast is on.
+const HCF_HIGHCONTRASTON: u32 = 0x1;
+/// Where Windows keeps the light or dark choice and the transparency switch.
+const PERSONALIZE_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+/// Where it keeps the accent colour.
+const DWM_KEY: &str = "Software\\Microsoft\\Windows\\DWM";
+
+/// `HIGHCONTRASTW`.
+#[repr(C)]
+struct HighContrast {
+    size: u32,
+    flags: u32,
+    default_scheme: *mut u16,
+}
 /// `INPUT_MESSAGE_DEVICE_TYPE`: the message came from a touchpad.
 const IMDT_TOUCHPAD: u32 = 0x10;
 
@@ -150,6 +170,73 @@ fn read_scroll_settings() -> ScrollSettings {
         settings.wheel_chars = f64::from(chars);
     }
     settings
+}
+
+/// A `DWORD` under the current user's registry key, if it is there.
+fn registry_dword(key: &str, name: &str) -> Option<u32> {
+    let value = w::HKEY::CURRENT_USER
+        .RegGetValue(Some(key), Some(name), co::RRF::RT_REG_DWORD)
+        .ok()?;
+    match value {
+        w::RegistryValue::Dword(value) => Some(value),
+        _ => None,
+    }
+}
+
+/// What the person has asked of Windows, as it stands now. A setting the
+/// system will not give is left at its default: nothing asked.
+pub(crate) fn read_appearance() -> SystemAppearance {
+    let mut animations: i32 = 1;
+    // SAFETY: this action writes one BOOL through the pointer, which is to
+    // a live `i32` for the length of the call.
+    let animated = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            std::ptr::from_mut(&mut animations).cast(),
+            0,
+        )
+    } == 0
+        || animations != 0;
+
+    let mut contrast = HighContrast {
+        size: std::mem::size_of::<HighContrast>() as u32,
+        flags: 0,
+        default_scheme: std::ptr::null_mut(),
+    };
+    // SAFETY: this action fills a HIGHCONTRASTW of the size passed both in
+    // the struct and as the second argument; `contrast` is one, and lives
+    // for the length of the call. The scheme name it points to is not read.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.size,
+            std::ptr::from_mut(&mut contrast).cast(),
+            0,
+        )
+    };
+    let high_contrast = asked != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0;
+
+    SystemAppearance {
+        dark: registry_dword(PERSONALIZE_KEY, "AppsUseLightTheme") == Some(0),
+        accent: registry_dword(DWM_KEY, "AccentColor").map(accent_from_abgr),
+        reduce_motion: !animated,
+        // High contrast turns transparency off whatever the switch says.
+        reduce_transparency: high_contrast
+            || registry_dword(PERSONALIZE_KEY, "EnableTransparency") == Some(0),
+        high_contrast,
+    }
+}
+
+/// The accent colour from the registry's `0xAABBGGRR`, opaque.
+pub(crate) fn accent_from_abgr(abgr: u32) -> liminalkit_effects::geom::Argb {
+    let [red, green, blue, _] = abgr.to_le_bytes();
+    liminalkit_effects::geom::Argb::from_channels([255, red, green, blue])
+}
+
+/// The system's appearance, if it has been read since this was last asked.
+pub(crate) fn take_appearance(shared: &Shared) -> Option<SystemAppearance> {
+    shared.win.appearance.take()
 }
 
 /// Remember a wheel message for the sample winit is about to make of it.
@@ -270,6 +357,7 @@ pub(crate) fn attach(shared: &Rc<Shared>, window: &Window) -> Result<(), String>
         return Err(format!("SetWindowSubclass: {error}"));
     }
     shared.win.wheel_settings.set(Some(read_scroll_settings()));
+    shared.win.appearance.set(Some(read_appearance()));
     *shared.win.backend.borrow_mut() = Some(Backend {
         parent,
         children: Vec::new(),
@@ -590,8 +678,9 @@ extern "system" fn parent_proc(
     } else if message.raw() == WM_MOUSEWHEEL || message.raw() == WM_MOUSEHWHEEL {
         note_wheel(shared, wparam);
     } else if message.raw() == WM_SETTINGCHANGE {
-        // Sent for any system setting; reading two numbers again is cheap.
+        // Sent for any system setting; reading them again is cheap.
         shared.win.wheel_settings.set(Some(read_scroll_settings()));
+        shared.win.appearance.set(Some(read_appearance()));
     } else if message == co::WM::NCDESTROY {
         let result = pass();
         // The window is gone and took its children with it. `shared` is not
@@ -751,9 +840,27 @@ mod wheel_tests {
     }
 
     #[test]
+    fn the_system_answers_when_asked_for_its_appearance() {
+        // Whatever this machine is set to: the accent is opaque, and high
+        // contrast implies no transparency.
+        let appearance = read_appearance();
+        if let Some(accent) = appearance.accent {
+            assert_eq!(accent.alpha(), 255);
+        }
+        assert!(!appearance.high_contrast || appearance.reduce_transparency);
+    }
+
+    #[test]
+    fn the_accent_colour_is_stored_blue_first() {
+        let orange = accent_from_abgr(0xFF00_78D4);
+        assert_eq!(orange.0, 0xFFD4_7800);
+    }
+
+    #[test]
     fn a_sample_takes_the_hint_of_the_message_it_was_made_from() {
         let shared = Shared {
             model: RefCell::new(crate::model::Model::default()),
+            materials: crate::material::State::default(),
             win: State::default(),
         };
         let sample = |raw: f32| {
