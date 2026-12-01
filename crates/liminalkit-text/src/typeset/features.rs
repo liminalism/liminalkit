@@ -1,9 +1,10 @@
 //! Which optional OpenType features a run of text asks its font for.
 //!
 //! The shaper always applies what a script needs to be read at all (`ccmp`,
-//! `kern`, `mark`, `mkmk`). Everything here is a choice the application
-//! makes: figures that line up in a column, small capitals, a slashed zero.
-//! A feature the face does not carry selects nothing.
+//! `mark`, `mkmk`), and kerns unless told not to. Everything else here is a
+//! choice the application makes: figures that line up in a column, small
+//! capitals, a slashed zero. A feature the face does not carry selects
+//! nothing.
 
 /// One selectable feature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,7 +29,27 @@ pub enum Feature {
     CaseSensitiveForms,
     /// `ss01` to `ss20`. A number outside that range selects nothing.
     StylisticSet(u8),
+    /// `kern`: the face's pair kerning. On in every set, [`FontFeatures::NONE`]
+    /// included, until taken out with [`FontFeatures::without`]: for a
+    /// column of figures or code, where every glyph should keep its own
+    /// width.
+    Kerning,
+    /// `cpsp`: the face's own spacing for text set all in capitals. Few
+    /// faces carry it; `typeset::capital_tracking` is the rule for the rest.
+    CapitalSpacing,
+    /// Kerning worked out from the letters' shapes, for a face that has no
+    /// kerning of its own (no `kern` feature): `AV`, `To` and `P.` are
+    /// drawn together by half of the hole their shapes leave. A face with
+    /// kerning keeps its designer's, and two figures are never kerned. Not
+    /// an OpenType feature: it selects no tag.
+    OpticalKerning,
 }
+
+/// Set when kerning is switched *off*, so that every set written before
+/// kerning could be chosen still kerns.
+const KERNING_OFF: u32 = 1 << 29;
+const CAPITAL_SPACING: u32 = 1 << 30;
+const OPTICAL_KERNING: u32 = 1 << 31;
 
 impl Feature {
     fn bit(self) -> u32 {
@@ -44,6 +65,9 @@ impl Feature {
             Feature::CaseSensitiveForms => 1 << 8,
             Feature::StylisticSet(number @ 1..=20) => 1 << (8 + u32::from(number)),
             Feature::StylisticSet(_) => 0,
+            Feature::Kerning => KERNING_OFF,
+            Feature::CapitalSpacing => CAPITAL_SPACING,
+            Feature::OpticalKerning => OPTICAL_KERNING,
         }
     }
 }
@@ -72,14 +96,23 @@ impl FontFeatures {
     pub const TABULAR: FontFeatures = FontFeatures(1 | 1 << 1);
 
     pub fn with(self, feature: Feature) -> FontFeatures {
+        if feature == Feature::Kerning {
+            return FontFeatures(self.0 & !KERNING_OFF);
+        }
         FontFeatures(self.0 | feature.bit())
     }
 
     pub fn without(self, feature: Feature) -> FontFeatures {
+        if feature == Feature::Kerning {
+            return FontFeatures(self.0 | KERNING_OFF);
+        }
         FontFeatures(self.0 & !feature.bit())
     }
 
     pub fn has(self, feature: Feature) -> bool {
+        if feature == Feature::Kerning {
+            return self.0 & KERNING_OFF == 0;
+        }
         let bit = feature.bit();
         bit != 0 && self.0 & bit == bit
     }
@@ -89,7 +122,8 @@ impl FontFeatures {
         self.0
     }
 
-    /// The OpenType tags of the selected features.
+    /// The OpenType tags of the selected features, `kern` aside: the shaper
+    /// asks [`has`](Self::has) about that one.
     pub fn tags(self) -> Vec<[u8; 4]> {
         let mut tags = Vec::new();
         for (index, tag) in FIXED_TAGS.iter().enumerate() {
@@ -101,6 +135,9 @@ impl FontFeatures {
             if self.0 & (1 << (8 + u32::from(number))) != 0 {
                 tags.push([b's', b's', b'0' + number / 10, b'0' + number % 10]);
             }
+        }
+        if self.0 & CAPITAL_SPACING != 0 {
+            tags.push(*b"cpsp");
         }
         tags
     }
@@ -128,6 +165,21 @@ mod tests {
         assert_eq!(
             FontFeatures::TABULAR,
             FontFeatures::DEFAULT.with(Feature::TabularFigures)
+        );
+    }
+
+    #[test]
+    fn kerning_is_on_until_taken_out() {
+        assert!(FontFeatures::DEFAULT.has(Feature::Kerning));
+        assert!(FontFeatures::NONE.has(Feature::Kerning));
+        let off = FontFeatures::TABULAR.without(Feature::Kerning);
+        assert!(!off.has(Feature::Kerning));
+        assert_ne!(off, FontFeatures::TABULAR, "a different cache key");
+        assert_eq!(off.tags(), vec![*b"liga", *b"tnum"]);
+        assert_eq!(off.with(Feature::Kerning), FontFeatures::TABULAR);
+        assert_eq!(
+            FontFeatures::NONE.with(Feature::CapitalSpacing).tags(),
+            vec![*b"cpsp"]
         );
     }
 

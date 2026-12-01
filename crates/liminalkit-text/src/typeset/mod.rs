@@ -58,17 +58,22 @@ mod glue;
 mod glyphs;
 mod hyphen;
 mod line;
+mod margin;
 mod metrics;
 mod optimal;
 mod paint;
 pub(crate) mod paragraph;
 
-pub use copy::{decimal_split, leading, optical_tracking, polish, space};
+pub use copy::{
+    decimal_split, is_capitals, leading, leading_for, optical_tracking, polish, space,
+    TrackingCurve, CAPITAL_TRACKING,
+};
 pub use features::{Feature, FontFeatures};
-pub use glue::{badness, space_factor, Glue};
+pub use glue::{badness, space_factor, Glue, WordSpace};
 pub use glyphs::{GlyphKey, GlyphMask, MaskVariant, DEFAULT_GLYPH_BUDGET, PHASES};
 pub use hyphen::{Hyphenating, Hyphenator};
 pub use line::{LayoutLine, LayoutOptions, PlacedGlyph, TextLayout};
+pub use margin::protrusion;
 pub use metrics::TextMetrics;
 pub use paint::{FillMode, PaintPass, TextFill, TextOutline, TextPaint, TextShadow};
 pub use paragraph::{break_lines, BreakMode, BreakOpportunity, DefaultSegmenter, Segmenter};
@@ -106,6 +111,11 @@ struct LayoutKey {
     align: u8,
     justify: bool,
     indent: u32,
+    optical_margins: u32,
+    letterspacing: u32,
+    line_gap: u32,
+    baseline_grid: u32,
+    word_space: [u32; 2],
 }
 
 impl LayoutKey {
@@ -124,6 +134,14 @@ impl LayoutKey {
             },
             justify: options.justify,
             indent: options.indent.to_bits(),
+            optical_margins: options.optical_margins.to_bits(),
+            letterspacing: options.letterspacing.to_bits(),
+            line_gap: options.line_gap.map_or(u32::MAX, f32::to_bits),
+            baseline_grid: options.baseline_grid.map_or(u32::MAX, f32::to_bits),
+            word_space: [
+                options.word_space.stretch.to_bits(),
+                options.word_space.shrink.to_bits(),
+            ],
         }
     }
 }

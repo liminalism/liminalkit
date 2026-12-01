@@ -1,5 +1,31 @@
 [
   {
+    "added_at": "2026-12-01",
+    "availability": "full",
+    "byte_len": 18305,
+    "content_hash": "sha256:31552be1a73a555463e5175cd5ced1e9baefdd24214a5c30dd0cac5078aac3ab",
+    "id": "digital-typesetting-reference-2026-12-01",
+    "media_type": "text/markdown",
+    "origin": "internal-reference",
+    "path": "sources/external/digital-typesetting-reference-2026-12-01--31552be1.md",
+    "scope": "crates/liminalkit-text/**",
+    "supersedes": "typesetting-books-review-2026-12-01",
+    "title": "Review of four typesetting books for digital typesetting (Knuth 1979, Barron and Rees 1987, Kleper, a photo typesetting primer)"
+  },
+  {
+    "added_at": "2026-12-01",
+    "availability": "full",
+    "byte_len": 18738,
+    "content_hash": "sha256:bc9257b1075c75ceaae235cbf81976503f5605bde6af5e1429350553c1e74107",
+    "id": "digital-typesetting-reference-2026-12-01b",
+    "media_type": "text/markdown",
+    "origin": "internal-reference",
+    "path": "sources/external/digital-typesetting-reference-2026-12-01b--bc9257b1.md",
+    "scope": "crates/liminalkit-text/**",
+    "supersedes": "digital-typesetting-reference-2026-12-01",
+    "title": "Review of four typesetting books for digital typesetting (Knuth 1979, Barron and Rees 1987, Kleper, a photo typesetting primer)"
+  },
+  {
     "added_at": "2026-11-03",
     "availability": "full",
     "byte_len": 6098,
@@ -22,5 +48,16 @@
     "path": "sources/external/typesetting-books-review-2026-12-01--9c978e46.md",
     "scope": "crates/liminalkit-text/**",
     "title": "Review of four typesetting books for digital typesetting (Knuth 1979, Barron and Rees 1987, Kleper, a photo typesetting primer)"
+  },
+  {
+    "added_at": "2026-12-01",
+    "availability": "full",
+    "byte_len": 111307,
+    "content_hash": "sha256:5ccd29b9568cabd9d4fb79432247a1ccec1a087b9d7e88760a00125c7ea6df28",
+    "id": "typesetting-spacing-review-2026-12-01",
+    "media_type": "text/markdown",
+    "origin": "internal-reference",
+    "path": "sources/external/typesetting-spacing-review-2026-12-01--5ccd29b9.md",
+    "title": "Spacing literature review, round 2 (Tracy, Bringhurst, Felici, Hochuli, Apple, Dobres)"
   }
 ]

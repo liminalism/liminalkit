@@ -16,6 +16,7 @@
 //!    number: none of them may run off the edge.
 
 use super::features::Feature;
+use super::glue::WordSpace;
 use super::optimal::{self, Broken, Setting};
 use crate::font::{self, FontSet, TextStyle};
 use crate::text;
@@ -169,6 +170,7 @@ pub fn break_lines(
         mode,
         justified: false,
         indent: 0.0,
+        spaces: WordSpace::CLOSE,
     };
     break_text(set, style, text, max_width_px, &how, segmenter)
         .into_iter()
@@ -184,6 +186,8 @@ pub(crate) struct Breaking {
     pub justified: bool,
     /// How much narrower each paragraph's first line is.
     pub indent: f32,
+    /// How far the word spaces give.
+    pub spaces: WordSpace,
 }
 
 /// [`break_lines`], saying which lines end where a hyphen is to be shown,
@@ -200,6 +204,7 @@ pub(crate) fn break_text(
         mode,
         justified,
         indent,
+        spaces,
     } = *how;
     if text.is_empty() {
         return vec![Broken {
@@ -261,6 +266,7 @@ pub(crate) fn break_text(
                 justified,
                 hyphen_width,
                 indent,
+                spaces,
             };
             optimal_lines(text, &clusters, &opportunities, &setting)
                 .unwrap_or_else(|| flagged(greedy))

@@ -6,7 +6,8 @@
 //! agree on every position, and changing how text is painted never touches
 //! it.
 
-use super::glue::{self, Glue};
+use super::glue::{self, Glue, WordSpace};
+use super::margin::protrusion;
 use super::metrics::TextMetrics;
 use super::optimal::Broken;
 use super::paragraph::{break_text, BreakMode, Breaking, Segmenter};
@@ -44,9 +45,15 @@ pub struct LayoutLine {
     pub x: f32,
     /// The baseline, in whole pixels from the layout's top.
     pub baseline: f32,
-    /// The pen's travel across the line, trailing spaces excluded. For a
-    /// justified line, the measure.
+    /// The pen's travel across the line: trailing spaces excluded, and the
+    /// tracking after its last letter. For a justified line, the measure
+    /// (and what hangs outside it).
     pub width: f32,
+    /// How far the line's first and last marks hang outside the text's
+    /// edges, in pixels: `x` is that much left of the edge, and `x + width`
+    /// that much right of it. Zero without
+    /// [optical margins](LayoutOptions::with_optical_margins).
+    pub hang: (f32, f32),
     /// The line ends inside a word, and a hyphen is set at its end.
     pub hyphenated: bool,
     /// Caret stops: a byte offset and the pen's x before that byte, from the
@@ -54,8 +61,10 @@ pub struct LayoutLine {
     stops: Vec<(usize, f32)>,
 }
 
-/// How a layout is made from a string.
+/// How a layout is made from a string. Made from [`LINE`](Self::LINE) or
+/// [`wrapped`](Self::wrapped) and the `with_` methods.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LayoutOptions {
     /// Wrap to this many pixels. `None` lays out one line per line feed.
     pub width: Option<f32>,
@@ -80,6 +89,32 @@ pub struct LayoutOptions {
     /// wide measure, and none under a heading. Left-aligned and justified
     /// text only.
     pub indent: f32,
+    /// Optical margins: how much of [`protrusion`]'s hang to give the marks
+    /// at each line's ends, from 0 (none, the default) to 1. A hung mark
+    /// stands outside the layout's box, to the left of 0 or the right of
+    /// the measure, by a fraction of its own width: leave it that room.
+    /// Lines are broken as if nothing hung, so a justified line with a hung
+    /// mark is set slightly looser. Not applied to right-to-left lines.
+    pub optical_margins: f32,
+    /// The most space, in ems, that justification may put between the
+    /// letters of a line, and only once the line's word spaces have
+    /// stretched as far as they go: a line that fits by its spaces gets
+    /// none. 0, the default, never letterspaces. With it, a line with no
+    /// space in it (Thai) can be justified at all.
+    pub letterspacing: f32,
+    /// The least clear distance, in pixels, between the ink of one line and
+    /// the ink of the next. A line whose marks or descenders would come
+    /// closer is moved down, that line only. `None`, the default, sets
+    /// every line at the same pitch.
+    pub line_gap: Option<f32>,
+    /// Put every baseline on a multiple of this many pixels from the
+    /// layout's top, so that columns set to the same grid line up whatever
+    /// their type sizes.
+    pub baseline_grid: Option<f32>,
+    /// How far a justified line's word spaces may stretch and shrink:
+    /// [`WordSpace::CLOSE`] by default. Used by justification and by
+    /// [`BreakMode::Optimal`] when it weighs a line.
+    pub word_space: WordSpace,
 }
 
 impl Default for LayoutOptions {
@@ -97,6 +132,11 @@ impl LayoutOptions {
         align: Align::Left,
         justify: false,
         indent: 0.0,
+        optical_margins: 0.0,
+        letterspacing: 0.0,
+        line_gap: None,
+        baseline_grid: None,
+        word_space: WordSpace::CLOSE,
     };
 
     /// Wrapped to `width` pixels.
@@ -132,6 +172,51 @@ impl LayoutOptions {
             ..self
         }
     }
+
+    /// Hang punctuation at the lines' ends: 1 for the full
+    /// [`protrusion`], 0 for none. See
+    /// [`optical_margins`](Self::optical_margins).
+    pub const fn with_optical_margins(self, amount: f32) -> LayoutOptions {
+        LayoutOptions {
+            optical_margins: amount.clamp(0.0, 1.0),
+            ..self
+        }
+    }
+
+    /// Let justification letterspace by up to `ems` as a last resort. See
+    /// [`letterspacing`](Self::letterspacing).
+    pub const fn with_letterspacing(self, ems: f32) -> LayoutOptions {
+        LayoutOptions {
+            letterspacing: ems.max(0.0),
+            ..self
+        }
+    }
+
+    /// Keep the ink of consecutive lines at least `pixels` apart. See
+    /// [`line_gap`](Self::line_gap).
+    pub const fn with_line_gap(self, pixels: f32) -> LayoutOptions {
+        LayoutOptions {
+            line_gap: Some(pixels),
+            ..self
+        }
+    }
+
+    /// Justify within other word-space limits, [`WordSpace::EVEN`] say.
+    pub const fn with_word_space(self, limits: WordSpace) -> LayoutOptions {
+        LayoutOptions {
+            word_space: limits,
+            ..self
+        }
+    }
+
+    /// Set baselines on a grid of `pixels`. See
+    /// [`baseline_grid`](Self::baseline_grid).
+    pub const fn with_baseline_grid(self, pixels: f32) -> LayoutOptions {
+        LayoutOptions {
+            baseline_grid: Some(pixels),
+            ..self
+        }
+    }
 }
 
 /// Text set into lines: glyph positions, caret stops and metrics.
@@ -144,7 +229,9 @@ pub struct TextLayout {
     pub width: f32,
     /// The width lines were aligned within: the wrap width, or `width`.
     pub measure: f32,
-    /// Lines times line height.
+    /// Lines times line height, and whatever a
+    /// [line gap](LayoutOptions::line_gap) or a
+    /// [baseline grid](LayoutOptions::baseline_grid) added.
     pub height: f32,
     /// Baseline to the top of the faces' line box, in pixels. The maximum
     /// over the style's face and its fallbacks, so it does not depend on
@@ -152,7 +239,7 @@ pub struct TextLayout {
     pub ascent: f32,
     /// Baseline down to the bottom of the line box, in pixels.
     pub descent: f32,
-    /// Distance between baselines.
+    /// Distance between baselines, where nothing moved a line further.
     pub line_height: f32,
     /// Height of a flat capital, in pixels, if the style's face has one.
     pub cap_height: Option<f32>,
@@ -197,6 +284,7 @@ impl TextLayout {
             mode: options.mode,
             justified: justify,
             indent,
+            spaces: options.word_space,
         };
         let broken = break_text(
             set,
@@ -208,24 +296,49 @@ impl TextLayout {
         );
 
         let mut glyphs = Vec::new();
-        let mut lines = Vec::with_capacity(broken.len());
+        let mut lines: Vec<LayoutLine> = Vec::with_capacity(broken.len());
         let last = broken.len().saturating_sub(1);
         let mut starts_paragraph = true;
+        let pitch = Pitch::new(options, line_height);
+        let mut baseline = pitch.on_grid(first_baseline);
+        let mut ink_below = None;
         for (row, line) in broken.into_iter().enumerate() {
-            let baseline = first_baseline + row as f32 * line_height;
-            let mut set_line = set_line(set, style, text, &line, baseline, &mut glyphs);
+            let mut set_line = set_line(set, style, text, &line, &mut glyphs);
+            let placed = &mut glyphs[set_line.glyphs.clone()];
+            let ink = pitch.guarded().then(|| ink_extent(set, size, placed));
+            if row > 0 {
+                baseline += pitch.between(ink_below.flatten(), ink.flatten());
+            }
+            ink_below = ink;
+            set_line.baseline = baseline;
+            for glyph in placed.iter_mut() {
+                glyph.baseline = baseline;
+            }
+
+            let hang = if reads_left_to_right(placed) {
+                set_line.hang
+            } else {
+                (0.0, 0.0)
+            };
+            set_line.hang = (
+                hang.0 * options.optical_margins,
+                hang.1 * options.optical_margins,
+            );
             let inset = if starts_paragraph { indent } else { 0.0 };
-            set_line.x = inset;
+            set_line.x = inset - set_line.hang.0;
             starts_paragraph = text[line.range.clone()].ends_with('\n');
             let ends_paragraph = row == last || text[line.range.clone()].ends_with('\n');
             // The last line and a line ended by a line feed keep their
             // natural spaces, unless they were let run over the measure on
             // the strength of their shrink: then they are drawn in to it.
-            let measure = options.width.map(|width| width - inset);
+            let measure = options
+                .width
+                .map(|width| width - inset + set_line.hang.0 + set_line.hang.1);
             let fill =
                 measure.filter(|&measure| justify && (!ends_paragraph || set_line.width > measure));
             if let Some(measure) = fill {
-                justify_line(text, &mut set_line, &mut glyphs, measure);
+                let give = (options.word_space, options.letterspacing * size);
+                justify_line(text, &mut set_line, &mut glyphs, measure, give);
             }
             lines.push(set_line);
         }
@@ -233,21 +346,28 @@ impl TextLayout {
         let width = lines.iter().map(|line| line.width).fold(0.0, f32::max);
         let measure = options.width.unwrap_or(width);
         for line in &mut lines {
+            // A hung mark stays outside whichever edge the line is set to.
+            let (left, right) = line.hang;
             line.x = match options.align {
                 // Where its indent put it.
                 Align::Left => line.x,
-                Align::Centre => (measure - line.width) / 2.0,
-                Align::Right => measure - line.width,
+                Align::Centre => (measure - line.width + right - left) / 2.0,
+                Align::Right => measure - line.width + right,
             };
             for glyph in &mut glyphs[line.glyphs.clone()] {
                 glyph.x += line.x;
             }
         }
+        // The last line's own depth below its baseline, as the first has
+        // its height above.
+        let height = lines
+            .last()
+            .map_or(0.0, |line| line.baseline + line_height - first_baseline);
 
         TextLayout {
             style,
             glyphs,
-            height: lines.len() as f32 * line_height,
+            height,
             lines,
             width,
             measure,
@@ -299,7 +419,11 @@ impl TextLayout {
         let Some(last) = self.lines.len().checked_sub(1) else {
             return 0;
         };
-        let row = ((y / self.line_height).floor().max(0.0) as usize).min(last);
+        // A line's band starts where the first line's would, were it there.
+        let top = self.lines[0].baseline;
+        let row = self.lines[1..]
+            .partition_point(|line| line.baseline - top <= y)
+            .min(last);
         let line = &self.lines[row];
         let x = x - line.x;
         let mut nearest = (f32::INFINITY, line.text.start);
@@ -328,32 +452,114 @@ impl TextLayout {
     }
 }
 
+/// How far apart consecutive baselines go.
+struct Pitch {
+    line_height: f32,
+    gap: Option<f32>,
+    grid: Option<f32>,
+}
+
+impl Pitch {
+    fn new(options: &LayoutOptions, line_height: f32) -> Pitch {
+        Pitch {
+            line_height,
+            gap: options.line_gap,
+            grid: options.baseline_grid.filter(|&unit| unit >= 1.0),
+        }
+    }
+
+    /// Whether lines are kept apart by their ink, which then has to be
+    /// measured.
+    fn guarded(&self) -> bool {
+        self.gap.is_some()
+    }
+
+    /// `y` moved down to the grid, if there is one.
+    fn on_grid(&self, y: f32) -> f32 {
+        match self.grid {
+            Some(unit) => (y / unit - 1e-3).ceil() * unit,
+            None => y,
+        }
+    }
+
+    /// From one baseline to the next: the line height, more where the ink
+    /// below the upper line (`above_gap`) and above the lower one would
+    /// come closer than the gap, and a whole number of grid units.
+    fn between(&self, upper: Option<(f32, f32)>, lower: Option<(f32, f32)>) -> f32 {
+        let mut pitch = self.line_height;
+        if let (Some(gap), Some((_, below)), Some((above, _))) = (self.gap, upper, lower) {
+            pitch = pitch.max((below + above + gap).ceil());
+        }
+        self.on_grid(pitch)
+    }
+}
+
+/// How far a line's ink reaches above and below its baseline, in pixels, or
+/// `None` for a line that draws nothing.
+fn ink_extent(set: &FontSet, size: f32, glyphs: &[PlacedGlyph]) -> Option<(f32, f32)> {
+    let mut extent: Option<(f32, f32)> = None;
+    for glyph in glyphs {
+        let face = set.face(glyph.face);
+        let Some(bounds) = face
+            .outline(glyph.glyph)
+            .and_then(|outline| outline.bounds())
+        else {
+            continue;
+        };
+        let scale = size / face.units_per_em();
+        let above = (glyph.rise + bounds[3]) * scale;
+        let below = -(glyph.rise + bounds[1]) * scale;
+        let (seen_above, seen_below) = extent.unwrap_or((above, below));
+        extent = Some((seen_above.max(above), seen_below.max(below)));
+    }
+    extent
+}
+
+/// Whether a line's glyphs run in reading order from left to right: false
+/// for a line with a right-to-left run in it.
+fn reads_left_to_right(glyphs: &[PlacedGlyph]) -> bool {
+    glyphs
+        .windows(2)
+        .all(|pair| pair[1].cluster >= pair[0].cluster)
+}
+
 /// Spread `line` to `measure` by its word spaces, each in proportion to its
 /// own stretch (or shrink), moving its glyphs and caret stops with them.
 ///
-/// Left alone when it has no interior space, when it would have to close
-/// its spaces further than they shrink, and when its glyphs are not in
-/// reading order from left to right (a right-to-left run), where "the
-/// spaces before this glyph" is not what moves it.
-fn justify_line(text: &str, line: &mut LayoutLine, glyphs: &mut [PlacedGlyph], measure: f32) {
+/// The spaces give within `limits`. Where the line wants more than their
+/// stretch and `letter_cap` (the most to add between two letters, in
+/// pixels) is not zero, the excess goes
+/// between the letters, up to that cap each; what is still left goes back
+/// to the spaces. A line that its spaces can fill is never letterspaced.
+///
+/// Left alone when it has nothing to give: no interior space (and no
+/// letterspacing that would cover the whole gap), spaces that would have to
+/// close further than they shrink, or glyphs not in reading order from left
+/// to right (a right-to-left run), where "the spaces before this glyph" is
+/// not what moves it.
+fn justify_line(
+    text: &str,
+    line: &mut LayoutLine,
+    glyphs: &mut [PlacedGlyph],
+    measure: f32,
+    (limits, letter_cap): (WordSpace, f32),
+) {
     let slack = measure - line.width;
     let glyphs = &mut glyphs[line.glyphs.clone()];
-    if glyphs
-        .windows(2)
-        .any(|pair| pair[1].cluster < pair[0].cluster)
-    {
+    if !reads_left_to_right(glyphs) {
         return;
     }
-    // The line's interior spaces: not the ones it starts or ends with.
+    // The line's interior: not the spaces it starts or ends with.
     let shown = text[line.text.clone()].trim_end_matches([' ', '\n', '\r']);
     let lead = shown.len() - shown.trim_start_matches(' ').len();
+    let interior = line.text.start + lead..line.text.start + shown.len();
     let mut spaces: Vec<(usize, Glue)> = Vec::new();
     for (stop, next) in line.stops.iter().zip(line.stops.iter().skip(1)) {
         let offset = stop.0;
-        let inside = offset >= line.text.start + lead && offset < line.text.start + shown.len();
-        if inside && text[offset..].starts_with(' ') {
+        if interior.contains(&offset) && text[offset..].starts_with(' ') {
             let factor = glue::space_factor(text, offset);
-            spaces.push((offset, Glue::word_space(next.1 - stop.1, factor)));
+            let space = Glue::word_space_within(next.1 - stop.1, factor, limits);
+            spaces.push((offset, space));
         }
     }
     let give: f32 = spaces
@@ -366,7 +572,20 @@ fn justify_line(text: &str, line: &mut LayoutLine, glyphs: &mut [PlacedGlyph], m
             }
         })
         .sum();
-    if give <= 0.0 || -slack > give + 0.01 {
+    // The places between two letters: every caret stop inside the line.
+    let gaps: Vec<usize> = line
+        .stops
+        .iter()
+        .map(|stop| stop.0)
+        .filter(|&offset| offset > interior.start && offset < interior.end)
+        .collect();
+    let by_letters = if letter_cap > 0.0 && slack > give {
+        (slack - give).min(letter_cap * gaps.len() as f32)
+    } else {
+        0.0
+    };
+    let by_spaces = slack - by_letters;
+    if (give <= 0.0 && by_spaces.abs() > 0.01) || -slack > give + 0.01 {
         return;
     }
     // How far everything after each space moves.
@@ -379,13 +598,15 @@ fn justify_line(text: &str, line: &mut LayoutLine, glyphs: &mut [PlacedGlyph], m
             } else {
                 space.shrink
             };
-            moved += slack * own / give;
+            moved += by_spaces * own / give;
             (offset, moved)
         })
         .collect();
+    let per_gap = by_letters / gaps.len().max(1) as f32;
     let shift_at = |byte: usize| {
         let passed = shifts.partition_point(|&(offset, _)| offset < byte);
-        passed.checked_sub(1).map_or(0.0, |index| shifts[index].1)
+        let spaces = passed.checked_sub(1).map_or(0.0, |index| shifts[index].1);
+        spaces + per_gap * gaps.partition_point(|&offset| offset <= byte) as f32
     };
     for glyph in glyphs.iter_mut() {
         glyph.x += shift_at(glyph.cluster);
@@ -402,7 +623,6 @@ fn set_line(
     style: TextStyle,
     text: &str,
     line: &Broken,
-    baseline: f32,
     glyphs: &mut Vec<PlacedGlyph>,
 ) -> LayoutLine {
     let range = line.range.clone();
@@ -428,7 +648,8 @@ fn set_line(
                 face: run.id,
                 glyph: glyph.glyph,
                 x: pen + glyph.x_offset * scale,
-                baseline,
+                // Set once the line's place is known.
+                baseline: 0.0,
                 rise: glyph.y_offset,
                 // The hyphen at the end belongs to the line's last byte.
                 cluster: range.start + glyph.cluster.min(shown.len()),
@@ -443,12 +664,22 @@ fn set_line(
     let mut stops = Vec::new();
     let mut travelled = 0.0f32;
     let mut trailing = 0.0f32;
+    // The first and last things on the line and their widths: what may
+    // hang in the margin.
+    let mut first: Option<(char, f32)> = None;
+    let mut final_mark: Option<(char, f32)> = None;
     for (offset, advance) in shaped.cluster_advances(size) {
         // The hyphen set at the line's end is no place for a caret.
         if offset >= shown.len() {
             travelled += advance;
             trailing = 0.0;
+            final_mark = Some(('-', advance));
             continue;
+        }
+        let character = shown[offset..].chars().next().unwrap_or(' ');
+        first = first.or(Some((character, advance)));
+        if character != ' ' {
+            final_mark = Some((character, advance));
         }
         // A combining mark belongs to the base before it: no caret stands
         // between the two.
@@ -468,12 +699,27 @@ fn set_line(
     }
     stops.push((shown_end, travelled));
 
+    // Tracking is space between letters: the share after the last letter
+    // is not part of the line.
+    let width = if final_mark.is_some() {
+        travelled - trailing - tracking
+    } else {
+        travelled - trailing
+    };
+    let hang_left = first.map_or(0.0, |(mark, advance)| {
+        protrusion(mark).0 * (advance - tracking)
+    });
+    let hang_right = final_mark.map_or(0.0, |(mark, advance)| {
+        protrusion(mark).1 * (advance - tracking)
+    });
     LayoutLine {
         text: range,
         glyphs: first_glyph..glyphs.len(),
         x: 0.0,
-        baseline,
-        width: travelled - trailing,
+        baseline: 0.0,
+        width,
+        // At full strength; the layout scales it by its options.
+        hang: (hang_left, hang_right),
         hyphenated: line.hyphen,
         stops,
     }
@@ -773,5 +1019,199 @@ mod hyphenated {
         };
         assert!(count(true) >= 1, "a narrow justified column needs them");
         assert!(count(false) <= count(true));
+    }
+
+    mod spacing {
+        use super::*;
+
+        fn build(text: &str, options: LayoutOptions) -> TextLayout {
+            TextLayout::build(set(), style(20.0), text, &options, &DefaultSegmenter)
+        }
+
+        const RUNNING: &str = "Deposits taken today are held against the visit and shown on the day's report. When the client comes in, the deposit is taken off the bill; if she does not, it is kept. Either way the drawer and the report agree.";
+
+        #[test]
+        fn a_tracked_line_ends_at_its_last_letter() {
+            let mut tracked = style(20.0);
+            tracked.tracking = 0.1;
+            let text = "TOTAL";
+            let layout = TextLayout::build(
+                set(),
+                tracked,
+                text,
+                &LayoutOptions::wrapped(300.0).with_align(Align::Right),
+                &DefaultSegmenter,
+            );
+            let shaped = text::shape(set(), tracked, text).width(20.0);
+            assert!((layout.width - (shaped - 2.0)).abs() < 1e-3);
+            assert!((layout.lines[0].x + layout.width - 300.0).abs() < 1e-3);
+        }
+
+        #[test]
+        fn a_hung_quote_leaves_the_letters_on_the_edge() {
+            let text = "\u{201C}Quoted,\u{201D} she said.";
+            let plain = build(text, LayoutOptions::wrapped(400.0));
+            let hung = build(
+                text,
+                LayoutOptions::wrapped(400.0).with_optical_margins(1.0),
+            );
+            let quote = plain.glyphs[1].x - plain.glyphs[0].x;
+            assert_eq!(plain.lines[0].hang, (0.0, 0.0));
+            assert!((hung.lines[0].hang.0 - quote * 0.5).abs() < 1e-3);
+            assert!(
+                (hung.lines[0].x + quote * 0.5).abs() < 1e-3,
+                "left of the edge"
+            );
+            // The Q stands half a quote's width nearer the edge.
+            assert!((hung.glyphs[1].x - quote * 0.5).abs() < 1e-3);
+            assert_eq!(hung.width, plain.width, "the line is no longer");
+
+            let right = LayoutOptions::wrapped(400.0).with_align(Align::Right);
+            let hung = build(text, right.with_optical_margins(1.0));
+            let line = &hung.lines[0];
+            assert!(line.hang.1 > 0.0, "the full stop hangs");
+            assert!((line.x + line.width - (400.0 + line.hang.1)).abs() < 1e-3);
+            let half = build(text, right.with_optical_margins(0.5));
+            assert!((half.lines[0].hang.1 - line.hang.1 / 2.0).abs() < 1e-3);
+        }
+
+        #[test]
+        fn a_justified_line_fills_to_its_hung_mark() {
+            let options = LayoutOptions::wrapped(230.0)
+                .with_justify(true)
+                .with_optical_margins(1.0);
+            let layout = build(RUNNING, options);
+            let hung: Vec<&LayoutLine> = layout.lines[..layout.lines.len() - 1]
+                .iter()
+                .filter(|line| line.hang.1 > 0.0)
+                .collect();
+            assert!(!hung.is_empty(), "some line ends in a comma or a stop");
+            for line in hung {
+                assert!((line.x + line.width - (230.0 + line.hang.1)).abs() < 0.01);
+            }
+        }
+
+        const THAI: &str = "เงินมัดจำที่รับวันนี้จะถูกหักจากค่าบริการเมื่อลูกค้ามาใช้บริการ";
+
+        #[test]
+        fn letterspacing_fills_a_line_with_no_spaces() {
+            let justified = LayoutOptions::wrapped(200.0).with_justify(true);
+            let plain = build(THAI, justified);
+            assert!(plain.lines.len() > 1);
+            assert!(plain.lines[0].width < 199.0, "nothing to stretch");
+            let spaced = build(THAI, justified.with_letterspacing(1.0));
+            assert!((spaced.lines[0].width - 200.0).abs() < 0.01);
+            // No mark has left its consonant.
+            for (before, after) in plain.glyphs.iter().zip(&spaced.glyphs) {
+                assert_eq!(before.glyph, after.glyph);
+            }
+            let marks_moved = spaced.glyphs.windows(2).any(|pair| {
+                set().face(pair[1].face).is_mark(pair[1].glyph) && pair[1].x - pair[0].x > 20.0
+            });
+            assert!(!marks_moved);
+            // A cap too small to fill the line leaves it alone.
+            let capped = build(THAI, justified.with_letterspacing(0.001));
+            assert_eq!(capped.lines[0].width, plain.lines[0].width);
+        }
+
+        #[test]
+        fn letterspacing_is_the_last_resort_and_capped() {
+            let justified = LayoutOptions::wrapped(150.0).with_justify(true);
+            let plain = build(RUNNING, justified);
+            let spaced = build(RUNNING, justified.with_letterspacing(0.03));
+            assert_eq!(plain.lines.len(), spaced.lines.len());
+            let (mut same, mut eased) = (0, 0);
+            for (before, after) in plain.lines.iter().zip(&spaced.lines) {
+                let (before, after) = (
+                    &plain.glyphs[before.glyphs.clone()],
+                    &spaced.glyphs[after.glyphs.clone()],
+                );
+                if before == after {
+                    same += 1;
+                    continue;
+                }
+                eased += 1;
+                // Two letters of one word: no further apart than the cap.
+                let grew = (after[1].x - after[0].x) - (before[1].x - before[0].x);
+                assert!(grew > 0.0 && grew <= 0.03 * 20.0 + 1e-3, "{grew}");
+            }
+            assert!(same > 0, "a line its spaces can fill is not letterspaced");
+            assert!(eased > 0, "a loose line is");
+        }
+
+        #[test]
+        fn a_line_with_tall_marks_is_moved_clear_and_no_other() {
+            let text = "aaa\nก\u{0E35}\u{0E49}\naaa";
+            let tight = LayoutOptions::LINE.with_line_height(20.0);
+            let plain = build(text, tight);
+            let pitches = |layout: &TextLayout| -> Vec<f32> {
+                layout
+                    .lines
+                    .windows(2)
+                    .map(|pair| pair[1].baseline - pair[0].baseline)
+                    .collect()
+            };
+            assert_eq!(pitches(&plain), vec![20.0, 20.0]);
+            let guarded = build(text, tight.with_line_gap(2.0));
+            let moved = pitches(&guarded);
+            assert!(moved[0] > 20.0, "the stacked marks need room: {moved:?}");
+            assert_eq!(moved[1], 20.0);
+            assert_eq!(guarded.height, plain.height + moved[0] - 20.0);
+            assert_eq!(
+                guarded.glyphs.last().unwrap().baseline,
+                guarded.lines[2].baseline
+            );
+            // A click finds the line it lands on.
+            let third = guarded.lines[2].text.start;
+            assert_eq!(guarded.byte_at(0.0, guarded.lines[2].baseline - 2.0), third);
+        }
+
+        /// The narrowest and widest interior word space of the justified
+        /// lines, as shares of the face's own space.
+        fn space_range(layout: &TextLayout, text: &str) -> (f32, f32) {
+            let natural = text::shape(set(), style(20.0), " ").width(20.0);
+            let mut range = (f32::INFINITY, 0.0f32);
+            for line in &layout.lines[..layout.lines.len() - 1] {
+                let shown = text[line.text.clone()].trim_end();
+                for (at, _) in shown.match_indices(' ') {
+                    let byte = line.text.start + at;
+                    let width = layout.caret(byte + 1).1 - layout.caret(byte).1;
+                    range = (range.0.min(width / natural), range.1.max(width / natural));
+                }
+            }
+            range
+        }
+
+        #[test]
+        fn even_limits_keep_spaces_from_closing_up() {
+            let options = LayoutOptions::wrapped(330.0)
+                .with_mode(BreakMode::Optimal)
+                .with_justify(true);
+            let close = build(RUNNING, options);
+            let even = build(RUNNING, options.with_word_space(WordSpace::EVEN));
+            assert_eq!(options.word_space, WordSpace::CLOSE);
+            let (tightest, _) = space_range(&even, RUNNING);
+            assert!(tightest >= 0.85 - 1e-3, "{tightest}");
+            let (close_tightest, _) = space_range(&close, RUNNING);
+            assert!(close_tightest >= 2.0 / 3.0 - 1e-3, "{close_tightest}");
+            for layout in [&close, &even] {
+                for line in &layout.lines[..layout.lines.len() - 1] {
+                    assert!((line.width - 330.0).abs() < 0.01);
+                }
+            }
+        }
+
+        #[test]
+        fn baselines_sit_on_the_grid() {
+            let options = LayoutOptions::LINE.with_line_height(22.0);
+            let layout = build("one\ntwo\nthree", options.with_baseline_grid(8.0));
+            for line in &layout.lines {
+                assert_eq!(line.baseline % 8.0, 0.0, "{}", line.baseline);
+            }
+            assert_eq!(layout.lines[1].baseline - layout.lines[0].baseline, 24.0);
+            let free = build("one\ntwo\nthree", options);
+            assert!(layout.lines[0].baseline >= free.lines[0].baseline);
+            assert!(layout.lines[0].baseline - free.lines[0].baseline < 8.0);
+        }
     }
 }

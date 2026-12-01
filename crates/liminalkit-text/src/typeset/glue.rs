@@ -31,20 +31,60 @@ pub struct Glue {
     pub shrink: f32,
 }
 
-/// Stretch as a share of a space's natural width.
-const STRETCH: f32 = 0.5;
-/// Shrink as a share of a space's natural width.
-const SHRINK: f32 = 1.0 / 3.0;
+/// How far a word space may stretch and shrink, as shares of the face's own
+/// space: the limits a justified line is set within, and what its looseness
+/// is measured against when a paragraph's breaks are chosen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WordSpace {
+    /// The most a space may grow by, as a share of itself.
+    pub stretch: f32,
+    /// The most it may close by.
+    pub shrink: f32,
+}
+
+impl WordSpace {
+    /// Half as wide again, or a third narrower: 67% to 150% of the face's
+    /// space. TeX's and the compositors' range (Knuth 1979; Barron and Rees
+    /// 1987, p. 250: a quarter em, never under a sixth, never over a half).
+    /// Lines may be set tight, which keeps more words on a line and fewer
+    /// hyphens.
+    pub const CLOSE: WordSpace = WordSpace {
+        stretch: 0.5,
+        shrink: 1.0 / 3.0,
+    };
+
+    /// 85% to 125% of the face's space: "Minimum 85 percent / Optimum 100
+    /// percent / Maximum 125 percent" (Felici, *The Complete Manual of
+    /// Typography*, 2nd ed. 2012, p. 148). Spaces stay nearer their drawn
+    /// width and more alike from line to line; the price is more hyphens,
+    /// and on a narrow measure more lines that cannot be kept within it.
+    pub const EVEN: WordSpace = WordSpace {
+        stretch: 0.25,
+        shrink: 0.15,
+    };
+}
+
+impl Default for WordSpace {
+    fn default() -> WordSpace {
+        WordSpace::CLOSE
+    }
+}
 
 impl Glue {
     /// The glue of a word space `natural` pixels wide whose
-    /// [space factor](space_factor) is `factor`.
+    /// [space factor](space_factor) is `factor`, within
+    /// [`WordSpace::CLOSE`].
     pub fn word_space(natural: f32, factor: f32) -> Glue {
+        Glue::word_space_within(natural, factor, WordSpace::CLOSE)
+    }
+
+    /// [`word_space`](Self::word_space) within other limits.
+    pub fn word_space_within(natural: f32, factor: f32, limits: WordSpace) -> Glue {
         let factor = factor.max(1.0);
         Glue {
             natural,
-            stretch: natural * STRETCH * factor,
-            shrink: natural * SHRINK / factor,
+            stretch: natural * limits.stretch * factor,
+            shrink: natural * limits.shrink / factor,
         }
     }
 }

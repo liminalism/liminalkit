@@ -28,7 +28,7 @@
 //! a **runt** of under six characters, the compositors' rule (Barron and
 //! Rees, 1987, p. 250), which the book leaves to the page.
 
-use super::glue::{self, Glue};
+use super::glue::{self, Glue, WordSpace};
 use super::paragraph::BreakOpportunity;
 use std::ops::Range;
 
@@ -70,7 +70,7 @@ struct Measured<'a> {
 }
 
 impl<'a> Measured<'a> {
-    fn new(text: &'a str, clusters: &'a [(usize, f32)]) -> Measured<'a> {
+    fn new(text: &'a str, clusters: &'a [(usize, f32)], spaces: WordSpace) -> Measured<'a> {
         let count = clusters.len() + 1;
         let (mut width, mut stretch, mut shrink) = (
             Vec::with_capacity(count),
@@ -84,7 +84,8 @@ impl<'a> Measured<'a> {
             shrink.push(z);
             w += advance;
             if text[offset..].starts_with(' ') {
-                let space = Glue::word_space(advance, glue::space_factor(text, offset));
+                let factor = glue::space_factor(text, offset);
+                let space = Glue::word_space_within(advance, factor, spaces);
                 y += space.stretch;
                 z += space.shrink;
             }
@@ -131,6 +132,8 @@ pub(crate) struct Setting {
     pub hyphen_width: f32,
     /// How much narrower a paragraph's first line is: its indent.
     pub indent: f32,
+    /// How far the word spaces give.
+    pub spaces: WordSpace,
 }
 
 /// Break `segment` of `text` (no forced break inside it) at the
@@ -144,7 +147,7 @@ pub(crate) fn total_fit(
     segment: Range<usize>,
     setting: &Setting,
 ) -> Option<Vec<Broken>> {
-    let measured = Measured::new(text, clusters);
+    let measured = Measured::new(text, clusters, setting.spaces);
     // Break points: the segment's start, the opportunities inside it, its
     // end. `hyphen[k]` says a hyphen is shown when point `k` ends a line.
     let mut points = vec![segment.start];
@@ -295,6 +298,7 @@ mod tests {
             justified,
             hyphen_width: 10.0,
             indent: 0.0,
+            spaces: WordSpace::CLOSE,
         };
         total_fit(text, &clusters, &opportunities, 0..text.len(), &setting)
             .expect("fits")
@@ -358,6 +362,7 @@ mod tests {
             justified: false,
             hyphen_width: 10.0,
             indent: 0.0,
+            spaces: WordSpace::CLOSE,
         };
         let lines = total_fit(text, &clusters, &opportunities, 0..text.len(), &setting).unwrap();
         // Whole words fit a line each: no hyphen is worth its penalty.
@@ -374,6 +379,7 @@ mod tests {
             justified: false,
             hyphen_width: 10.0,
             indent: 0.0,
+            spaces: WordSpace::CLOSE,
         };
         assert_eq!(
             total_fit(text, &clusters, &opportunities, 0..text.len(), &setting),

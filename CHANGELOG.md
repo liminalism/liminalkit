@@ -11,6 +11,16 @@ the commits that closed each generation.
 
 This generation was opened as 0.6.0 and is numbered 0.6.5.
 
+Changed since the first 0.6.5 commit, before any release:
+
+- `LayoutOptions` is `#[non_exhaustive]`: make one with `LINE` or
+  `wrapped` and the `with_` methods.
+- A layout line's `width` no longer counts the tracking after its last
+  letter, so tracked text centres and right-aligns on its ink. Text with
+  tracking set through a layout moves by up to half its tracking.
+- A class kerning pair whose value is zero now ends the lookup for that
+  pair, as the OpenType specification has it.
+
 The Insert key reaches the application.
 
 ### Breaking
@@ -79,6 +89,43 @@ The Insert key reaches the application.
   `typeset::optical_tracking` and `Typography::with_optical_tracking` space
   small type out, and `typeset::leading` is the compositors' rule for line
   spacing. None of these is applied unless asked for.
+- **Letter spacing.** `typeset::TrackingCurve` is tracking as a table over
+  size: `SCREEN` opens type below 12 pixels and draws larger type together
+  (Apple's published values for its system face from 6 to 17 points, held
+  level beyond), `SMALL_PRINT` is the earlier small-type rule.
+  `Typography::with_tracking_curve` applies one to every role.
+  `typeset::is_capitals` and `Typography::with_capital_spacing` space out
+  any line set all in capitals; `Typography::style_for` is the style a
+  role sets a given text in. `Feature::CapitalSpacing` selects a face's own
+  `cpsp`.
+- **Kerning.** `Feature::Kerning` is on in every feature set and can be
+  taken out (`FontFeatures::without`) for columns of figures and code.
+  `Feature::OpticalKerning` kerns a face that has no kerning of its own
+  from its letters' shapes; a face with kerning keeps its designer's, and
+  two figures are never kerned. The shaper now applies single adjustments
+  (GPOS 1), mark-to-ligature attachment (5) and chained contextual
+  positioning (8, format 3), and the vertical placement in value records.
+- **Optical margins.** `LayoutOptions::with_optical_margins` hangs the
+  punctuation at a line's ends outside the measure by the share
+  `typeset::protrusion` gives each mark; `LayoutLine::hang` says how far.
+- **Letterspacing in justification.** `LayoutOptions::with_letterspacing`
+  lets a justified line whose word spaces are at their stretch take the
+  rest between its letters, up to a cap. A line its spaces can fill is not
+  letterspaced. With it a line with no space, Thai for one, can be
+  justified.
+- **Word-space limits.** `typeset::WordSpace` is how far a justified
+  line's spaces may stretch and shrink: `CLOSE` (67% to 150% of the face's
+  space, the default and what it was) or `EVEN` (85% to 125%), chosen
+  with `LayoutOptions::with_word_space`. It governs justification and
+  what `BreakMode::Optimal` counts as a loose line.
+- **Line spacing.** `LayoutOptions::with_line_gap` keeps the ink of
+  consecutive lines a least distance apart, moving down only a line whose
+  marks or descenders would come closer. `LayoutOptions::with_baseline_grid`
+  sets baselines on a grid. `typeset::leading_for` and `Ui::leading_for`
+  give running text lead by its measure (Felici's rule: the measure in
+  picas over the size in points) and more for a face with a large
+  x-height. `Ui::paragraph_with` lays a paragraph out with any of
+  these. `typeset::CAPITAL_TRACKING` is the books' value for capitals.
 - **OpenType feature selection.** `TextStyle::with_features(FontFeatures)`:
   tabular, proportional, lining and old-style figures, fractions, small
   capitals, slashed zero, case-sensitive forms, stylistic sets 1 to 20, and

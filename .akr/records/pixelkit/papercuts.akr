@@ -93,6 +93,18 @@ record pixelkit.papercut.during-the-first-pixelkit-planning-lookup-akr/1 : paper
     created_at 2026-09-24
 }
 
+record pixelkit.papercut.lege-ocr-failed-at-publish-time-with-os-error-3/1 : papercut {
+    title "lege OCR failed at publish time with os error 3 when the input PDF name…"
+    state verified
+    statement """
+        lege OCR failed at publish time with os error 3 when the input PDF name was very long (Hochuli, ~200-char name): output path exceeded Windows MAX_PATH. Workaround: copy input to a short name. Fix guess: long-path prefix or truncate the output stem.
+        """
+    observed_at git:61c69146387daefdc5f35614a5b622c9c6bb5b77
+    about "lege"
+    author "claude-opus"
+    created_at 2026-12-01
+}
+
 record pixelkit.papercut.ocr-plus-separated-figures-needs-two-full/1 : papercut {
     title "OCR plus separated figures needs two full passes (--ocr then…"
     state verified
@@ -205,4 +217,16 @@ record pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 : papercut
     observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
     author "claude"
     created_at 2026-11-03
+}
+
+record pixelkit.papercut.tool-pdf-inspect-file-elementsoftypogr0000brin/1 : papercut {
+    title "tool=pdf_inspect; file=elementsoftypogr0000brin_2.pdf; observed=trailer…"
+    state verified
+    statement """
+        tool=pdf_inspect; file=elementsoftypogr0000brin_2.pdf; observed=trailer has no /Root (file is truncated: 37 page objects, no page tree, no xref); fallback=carved the DCT images and hex text runs from the object stream with a Python script. exprim could offer a salvage mode for catalog-less files.
+        """
+    observed_at git:61c69146387daefdc5f35614a5b622c9c6bb5b77
+    about "exprim"
+    author "claude-opus"
+    created_at 2026-12-01
 }

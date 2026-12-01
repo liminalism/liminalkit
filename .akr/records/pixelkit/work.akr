@@ -704,6 +704,47 @@ record pixelkit.work.text-shaping-fallback/1 : work {
     }
 }
 
+record pixelkit.work.text-spacing/1 : work {
+    title "Letter and line spacing for final text presentation: tracking by size and case, optical margins, letterspacing, adaptive leading, and a verified typesetting reference"
+    state proposed
+    scope [
+        path "crates/liminalkit-text/**",
+        path "crates/liminalkit-ui/src/typeset.rs",
+        path "crates/liminalkit/examples/type_lab.rs"
+    ]
+    intent """
+        The owner wants the space between letters and between lines tuned for readability as a feature of final text presentation, not only good line breaks. Seven more sources were supplied (Tracy, Bringhurst, Felici, Hochuli, Apple's typography tables, two legibility papers). Stage 0 reviews them and consolidates both reviews into one verified reference document other sessions can use. Then, all opt-in: tracking as a curve over size, capital and small-capital spacing, kerning control and the positioning lookups still skipped, fallback kerning for faces with none, hanging punctuation and optical margins, letterspacing as justification's last resort, leading from x-height and measure, a per-line collision guard, and a baseline grid; with a lab page to judge them. Reading the font tables showed pair kerning in the bundled faces was already fully applied: the gain is in spacing policy and line spacing.
+        """
+    trace [
+        "Asked 2026-12-01: tune the space between letters and lines for readability, as final text presentation; the owner supplied seven more sources and wants a shared report.",
+        "Read the bundled faces' tables first: all their pair kerning was already applied. The plan moved from 'finish kerning' to spacing policy and line spacing.",
+        "Kerning is now tested against values read from the face's own table, since no reference shaper is installed here.",
+        "The kerning switch is stored inverted, as an off bit, so every feature set written before it existed, NONE included, still kerns.",
+        "A matched class pair with a zero cell now counts as applied: it is how a font says a pair does not kern ahead of a broader subtable.",
+        "Mark-to-ligature attaches to the last letter: the shaper keeps no component count, and standard ligatures do not form across a mark.",
+        "Hung marks stand outside the layout's box by design; lines are still broken as if nothing hung, so a justified line with one is set slightly looser.",
+        "Letterspacing takes only what the word spaces' stretch cannot, so a line its spaces can fill is untouched; it also lets Thai lines with no space justify.",
+        "A layout line's width no longer counts tracking after its last letter, so tracked text right-aligns and centres on its ink. This moves tracked labels slightly.",
+        "Fallback kerning first used the nearest band alone: it pushed oo apart and missed AV. Area over the shared height matches how faces are fitted.",
+        "Area alone closed rn and tucked y under T, so a nearest-point limit was added. The result under-kerns To and Te; that error was preferred to false pairs.",
+        "The protrusion fractions are ours, not from a source, until the review says otherwise; they are marked so in the code.",
+        "Tracking by size takes Apple's published SF Pro values from 6 to 17 points and holds them beyond: the later rise is SF changing design, not a rule about size.",
+        "Leading by measure is Felici's formula, read on his page 123; the x-height addition is ours, since Hochuli and Felici both ask for it and give no amount.",
+        "Capital spacing is 0.06 em, the low end of Bringhurst's 5 to 10 percent, read on his page 30; an interface label wants less than a title.",
+        "Bringhurst's file is cut off at page 36, so his leading, scale and hanging-punctuation rules are in neither report nor the reference.",
+        "The agent re-read the first review's formula pages: the recurrence lacked its square and a retry condition was misquoted. Neither error had reached the code.",
+        "I read the pages behind the code's constants myself: badness, demerits, space factor, lineskip, Barron's leading and word spaces, the Computer Modern units. All match.",
+        "The consolidated reference lives beside the books, outside any repository, so other projects can read it; a copy is registered here as a source.",
+        "type_lab was left without a spacing section: its render is the check that defaults did not move, and it stayed byte-identical. The salon lab shows the features.",
+        "Word-space limits were left at 67 and 150 percent though Felici gives 85 and 125: a change of defaults, so it is the owner's to choose.",
+        "The owner asked to see the two word-space ranges side by side before choosing, so the limits became an option (WordSpace) and the default was left as it was.",
+        "On one paragraph the 85-125 range was more even at 75 characters a line and worse at 50 and 35, where it cannot close up: most lines ran past its own maximum."
+    ]
+    after [ @pixelkit.work.typeset-module ]
+    implements [ @pixelkit.policy.explicit-state-toolkit ]
+    author "dk"
+}
+
 record pixelkit.work.touch-interactions/1 : work {
     title "Experimental original touch interaction physics and playground"
     state completed

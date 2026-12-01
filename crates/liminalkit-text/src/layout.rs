@@ -22,7 +22,7 @@
 //! | Table | Lookup types |
 //! |---|---|
 //! | GSUB | 1 (single, both formats), 2 (multiple), 3 (alternate), 4 (ligature), 6 format 3 (chained context) |
-//! | GPOS | 2 (pair, both formats), 4 (mark-to-base), 6 (mark-to-mark) |
+//! | GPOS | 1 (single adjustment), 2 (pair, both formats), 4 (mark-to-base), 5 (mark-to-ligature), 6 (mark-to-mark), 8 format 3 (chained context) |
 //!
 //! Anything else is skipped rather than mis-applied.
 
@@ -234,26 +234,44 @@ fn value_record_size(format: u16) -> usize {
     usize::from(format.count_ones() as u16) * 2
 }
 
-/// The x-placement and x-advance out of a value record, ignoring the vertical
-/// and device fields that horizontal Thai text does not use.
-fn value_record(data: &[u8], offset: usize, format: u16) -> (f32, f32) {
+/// What a value record does to one glyph: move it, and change how far the
+/// pen travels after it. Design units, y up.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Adjustment {
+    x_placement: f32,
+    y_placement: f32,
+    x_advance: f32,
+}
+
+impl Adjustment {
+    fn apply(self, glyph: &mut ShapedGlyph) {
+        glyph.x_offset += self.x_placement;
+        glyph.y_offset += self.y_placement;
+        glyph.x_advance += self.x_advance;
+    }
+}
+
+/// A value record's placements and x-advance. The y-advance belongs to
+/// vertical text and the device tables to hinted bitmap sizes; neither is
+/// used.
+fn value_record(data: &[u8], offset: usize, format: u16) -> Adjustment {
     let reader = Reader::new(data);
     let mut cursor = offset;
-    let mut x_placement = 0.0;
-    let mut x_advance = 0.0;
+    let mut adjustment = Adjustment::default();
     for bit in 0..8u16 {
         if format & (1 << bit) == 0 {
             continue;
         }
-        let value = reader.u16_at(cursor).unwrap_or(0) as i16;
+        let value = f32::from(reader.u16_at(cursor).unwrap_or(0) as i16);
         match bit {
-            0 => x_placement = f32::from(value),
-            2 => x_advance = f32::from(value),
+            0 => adjustment.x_placement = value,
+            1 => adjustment.y_placement = value,
+            2 => adjustment.x_advance = value,
             _ => {}
         }
         cursor += 2;
     }
-    (x_placement, x_advance)
+    adjustment
 }
 
 // --- Lookup lists ----------------------------------------------------------
@@ -789,112 +807,96 @@ fn apply_chain_context(
     glyphs: &mut Vec<ShapedGlyph>,
     position: usize,
 ) -> usize {
-    let data = table.data;
-    let reader = Reader::new(data);
-    if reader.u16_at(subtable) != Some(3) {
-        return 0;
-    }
-
-    let mut cursor = subtable + 2;
-    let Some(backtrack_count) = reader.u16_at(cursor) else {
+    let Some(matched) = chain_match(table.data, subtable, glyphs, position) else {
         return 0;
     };
-    cursor += 2;
-    let backtrack_at = cursor;
-    cursor += usize::from(backtrack_count) * 2;
-
-    let Some(input_count) = reader.u16_at(cursor) else {
-        return 0;
-    };
-    cursor += 2;
-    let input_at = cursor;
-    cursor += usize::from(input_count) * 2;
-
-    let Some(lookahead_count) = reader.u16_at(cursor) else {
-        return 0;
-    };
-    cursor += 2;
-    let lookahead_at = cursor;
-    cursor += usize::from(lookahead_count) * 2;
-
-    let Some(record_count) = reader.u16_at(cursor) else {
-        return 0;
-    };
-    let records_at = cursor + 2;
-
-    if input_count == 0 || position + usize::from(input_count) > glyphs.len() {
-        return 0;
-    }
-
-    // Backtrack is listed nearest-first, walking backwards from the match.
-    for step in 0..usize::from(backtrack_count) {
-        let Some(index) = position.checked_sub(step + 1) else {
-            return 0;
-        };
-        let Some(coverage) = reader.u16_at(backtrack_at + step * 2) else {
-            return 0;
-        };
-        if coverage_index(data, subtable + usize::from(coverage), glyphs[index].glyph).is_none() {
-            return 0;
-        }
-    }
-
-    for step in 0..usize::from(input_count) {
-        let Some(coverage) = reader.u16_at(input_at + step * 2) else {
-            return 0;
-        };
-        if coverage_index(
-            data,
-            subtable + usize::from(coverage),
-            glyphs[position + step].glyph,
-        )
-        .is_none()
-        {
-            return 0;
-        }
-    }
-
-    for step in 0..usize::from(lookahead_count) {
-        let index = position + usize::from(input_count) + step;
-        let Some(glyph) = glyphs.get(index) else {
-            return 0;
-        };
-        let Some(coverage) = reader.u16_at(lookahead_at + step * 2) else {
-            return 0;
-        };
-        if coverage_index(data, subtable + usize::from(coverage), glyph.glyph).is_none() {
-            return 0;
-        }
-    }
-
-    // Matched. Run the nested lookups.
-    for record in 0..record_count {
-        let at = records_at + usize::from(record) * 4;
-        let (Some(sequence_index), Some(nested)) = (reader.u16_at(at), reader.u16_at(at + 2))
-        else {
-            continue;
-        };
+    // Run the nested lookups.
+    for (sequence_index, nested) in matched.records(table.data) {
         // A lookup that invoked itself would not terminate.
-        if usize::from(nested) == lookup_index {
+        let target = position + sequence_index;
+        if nested == lookup_index || target >= glyphs.len() {
             continue;
         }
-        let target = position + usize::from(sequence_index);
-        if target >= glyphs.len() {
-            continue;
-        }
-        let Some(nested_lookup) = table.lookups.get(usize::from(nested)).cloned() else {
+        let Some(nested_lookup) = table.lookups.get(nested).cloned() else {
             continue;
         };
-        apply_substitution_at(
-            table,
-            gdef,
-            &nested_lookup,
-            usize::from(nested),
-            glyphs,
-            target,
-        );
+        apply_substitution_at(table, gdef, &nested_lookup, nested, glyphs, target);
     }
-    usize::from(input_count)
+    matched.input_count
+}
+
+/// A chained-context rule that matched: how many glyphs its input spans, and
+/// where its list of (position in the match, lookup to run) records is.
+struct ChainMatch {
+    input_count: usize,
+    records_at: usize,
+    record_count: usize,
+}
+
+impl ChainMatch {
+    fn records(&self, data: &[u8]) -> Vec<(usize, usize)> {
+        let reader = Reader::new(data);
+        (0..self.record_count)
+            .filter_map(|record| {
+                let at = self.records_at + record * 4;
+                let sequence_index = reader.u16_at(at)?;
+                let nested = reader.u16_at(at + 2)?;
+                Some((usize::from(sequence_index), usize::from(nested)))
+            })
+            .collect()
+    }
+}
+
+/// Match a format 3 chained-context subtable at `position`: its backtrack
+/// coverages against the glyphs before, its input coverages from `position`
+/// on, its lookahead coverages after. The same structure serves GSUB type 6
+/// and GPOS type 8.
+fn chain_match(
+    data: &[u8],
+    subtable: usize,
+    glyphs: &[ShapedGlyph],
+    position: usize,
+) -> Option<ChainMatch> {
+    let reader = Reader::new(data);
+    if reader.u16_at(subtable)? != 3 {
+        return None;
+    }
+    let mut cursor = subtable + 2;
+    let mut sequence = || -> Option<(usize, usize)> {
+        let count = usize::from(reader.u16_at(cursor)?);
+        let at = cursor + 2;
+        cursor = at + count * 2;
+        Some((count, at))
+    };
+    let (backtrack_count, backtrack_at) = sequence()?;
+    let (input_count, input_at) = sequence()?;
+    let (lookahead_count, lookahead_at) = sequence()?;
+    let record_count = usize::from(reader.u16_at(cursor)?);
+    let records_at = cursor + 2;
+    if input_count == 0 || position + input_count > glyphs.len() {
+        return None;
+    }
+    let covered = |list_at: usize, step: usize, glyph: u16| -> Option<()> {
+        let coverage = reader.u16_at(list_at + step * 2)?;
+        coverage_index(data, subtable + usize::from(coverage), glyph).map(|_| ())
+    };
+    // Backtrack is listed nearest-first, walking backwards from the match.
+    for step in 0..backtrack_count {
+        let index = position.checked_sub(step + 1)?;
+        covered(backtrack_at, step, glyphs[index].glyph)?;
+    }
+    for step in 0..input_count {
+        covered(input_at, step, glyphs[position + step].glyph)?;
+    }
+    for step in 0..lookahead_count {
+        let glyph = glyphs.get(position + input_count + step)?;
+        covered(lookahead_at, step, glyph.glyph)?;
+    }
+    Some(ChainMatch {
+        input_count,
+        records_at,
+        record_count,
+    })
 }
 
 // --- GPOS ------------------------------------------------------------------
@@ -911,22 +913,97 @@ pub fn apply_positioning(
             continue;
         };
         for position in 0..glyphs.len() {
-            if lookup.skips(glyphs[position].glyph, gdef) {
-                continue;
-            }
-            for &subtable in &lookup.subtables {
-                let applied = match lookup.kind {
-                    2 => apply_pair(table, gdef, &lookup, subtable, glyphs, position),
-                    4 => apply_mark_to_base(table, gdef, &lookup, subtable, glyphs, position),
-                    6 => apply_mark_to_mark(table, gdef, &lookup, subtable, glyphs, position),
-                    _ => false,
-                };
-                if applied {
-                    break;
-                }
-            }
+            position_at(table, gdef, &lookup, usize::from(index), glyphs, position);
         }
     }
+}
+
+/// Try every subtable of one positioning lookup at one position, stopping at
+/// the first that applies. Returns whether one did.
+fn position_at(
+    table: &LayoutTable<'_>,
+    gdef: &Gdef<'_>,
+    lookup: &Lookup,
+    lookup_index: usize,
+    glyphs: &mut [ShapedGlyph],
+    position: usize,
+) -> bool {
+    if lookup.skips(glyphs[position].glyph, gdef) {
+        return false;
+    }
+    lookup.subtables.iter().any(|&subtable| match lookup.kind {
+        1 => apply_single_adjustment(table.data, subtable, glyphs, position),
+        2 => apply_pair(table, gdef, lookup, subtable, glyphs, position),
+        4 => apply_mark_to_base(table, gdef, lookup, subtable, glyphs, position),
+        5 => apply_mark_to_ligature(table.data, gdef, subtable, glyphs, position).is_some(),
+        6 => apply_mark_to_mark(table, gdef, lookup, subtable, glyphs, position),
+        8 => apply_chain_position(table, gdef, subtable, lookup_index, glyphs, position),
+        _ => false,
+    })
+}
+
+/// Adjust one glyph by itself: the same record for every covered glyph
+/// (format 1) or one each (format 2). Fonts use it for capital spacing, for
+/// figure widths, and as the action of a contextual rule.
+fn apply_single_adjustment(
+    data: &[u8],
+    subtable: usize,
+    glyphs: &mut [ShapedGlyph],
+    position: usize,
+) -> bool {
+    let reader = Reader::new(data);
+    let (Some(coverage), Some(format)) = (reader.u16_at(subtable + 2), reader.u16_at(subtable + 4))
+    else {
+        return false;
+    };
+    let glyph = glyphs[position].glyph;
+    let Some(index) = coverage_index(data, subtable + usize::from(coverage), glyph) else {
+        return false;
+    };
+    let record = match reader.u16_at(subtable) {
+        Some(1) => subtable + 6,
+        Some(2) => {
+            if reader
+                .u16_at(subtable + 6)
+                .is_none_or(|count| index >= count)
+            {
+                return false;
+            }
+            subtable + 8 + usize::from(index) * value_record_size(format)
+        }
+        _ => return false,
+    };
+    value_record(data, record, format).apply(&mut glyphs[position]);
+    true
+}
+
+/// Chained context for positioning, format 3: where the glyphs around
+/// `position` match the rule, run its positioning lookups on the named
+/// glyphs of the match. (Noto Sans widens an accented dotless i before a
+/// closing bracket this way.)
+fn apply_chain_position(
+    table: &LayoutTable<'_>,
+    gdef: &Gdef<'_>,
+    subtable: usize,
+    lookup_index: usize,
+    glyphs: &mut [ShapedGlyph],
+    position: usize,
+) -> bool {
+    let Some(matched) = chain_match(table.data, subtable, glyphs, position) else {
+        return false;
+    };
+    for (sequence_index, nested) in matched.records(table.data) {
+        // A lookup that invoked itself would not terminate.
+        let target = position + sequence_index;
+        if nested == lookup_index || target >= glyphs.len() {
+            continue;
+        }
+        let Some(nested_lookup) = table.lookups.get(nested).cloned() else {
+            continue;
+        };
+        position_at(table, gdef, &nested_lookup, nested, glyphs, target);
+    }
+    true
 }
 
 /// Kerning between two glyphs, by pair or by class.
@@ -979,12 +1056,8 @@ fn apply_pair(
                 if reader.u16_at(record) != Some(second_glyph) {
                     continue;
                 }
-                let (placement1, advance1) = value_record(data, record + 2, format1);
-                let (placement2, advance2) = value_record(data, record + 2 + size1, format2);
-                glyphs[position].x_offset += placement1;
-                glyphs[position].x_advance += advance1;
-                glyphs[second].x_offset += placement2;
-                glyphs[second].x_advance += advance2;
+                value_record(data, record + 2, format1).apply(&mut glyphs[position]);
+                value_record(data, record + 2 + size1, format2).apply(&mut glyphs[second]);
                 return true;
             }
             false
@@ -1010,18 +1083,11 @@ fn apply_pair(
                 + 16
                 + (usize::from(class1) * usize::from(class2_count) + usize::from(class2))
                     * record_size;
-            let (placement1, advance1) = value_record(data, record, format1);
-            let (placement2, advance2) = value_record(data, record + size1, format2);
-            if placement1 == 0.0 && advance1 == 0.0 && placement2 == 0.0 && advance2 == 0.0 {
-                // Class pairs are a dense matrix and most cells are zero;
-                // reporting "applied" for a zero cell would stop later
-                // subtables from getting a chance.
-                return false;
-            }
-            glyphs[position].x_offset += placement1;
-            glyphs[position].x_advance += advance1;
-            glyphs[second].x_offset += placement2;
-            glyphs[second].x_advance += advance2;
+            // A class pair is the subtable's answer for these two glyphs
+            // even when its cell is zero: that is how a font says "these do
+            // not kern" ahead of a broader subtable that would kern them.
+            value_record(data, record, format1).apply(&mut glyphs[position]);
+            value_record(data, record + size1, format2).apply(&mut glyphs[second]);
             true
         }
         _ => false,
@@ -1099,6 +1165,53 @@ fn apply_mark_to_base(
     attach(glyphs, base_position, position, base_anchor, mark_anchor);
     let _ = lookup;
     true
+}
+
+/// Attach a mark to a ligature: an accent typed after `fi` or `ffl`.
+///
+/// A ligature has one set of anchors for each letter it was made from. The
+/// shaper does not record which of those letters a mark was typed after, and
+/// does not need to: the standard ligatures do not form across a mark, so a
+/// mark that follows one was typed after its last letter.
+fn apply_mark_to_ligature(
+    data: &[u8],
+    gdef: &Gdef<'_>,
+    subtable: usize,
+    glyphs: &mut [ShapedGlyph],
+    position: usize,
+) -> Option<()> {
+    let reader = Reader::new(data);
+    if reader.u16_at(subtable)? != 1 {
+        return None;
+    }
+    let mark_coverage = subtable + usize::from(reader.u16_at(subtable + 2)?);
+    let ligature_coverage = subtable + usize::from(reader.u16_at(subtable + 4)?);
+    let class_count = reader.u16_at(subtable + 6)?;
+    let mark_array = subtable + usize::from(reader.u16_at(subtable + 8)?);
+    let ligature_array = subtable + usize::from(reader.u16_at(subtable + 10)?);
+
+    let mark_index = coverage_index(data, mark_coverage, glyphs[position].glyph)?;
+    let ligature = (0..position)
+        .rev()
+        .find(|&candidate| !gdef.is_mark(glyphs[candidate].glyph))?;
+    let ligature_index = coverage_index(data, ligature_coverage, glyphs[ligature].glyph)?;
+    let (class, mark_anchor) = mark_array_entry(data, mark_array, mark_index)?;
+    if class >= class_count || ligature_index >= reader.u16_at(ligature_array)? {
+        return None;
+    }
+
+    let attach_offset = reader.u16_at(ligature_array + 2 + usize::from(ligature_index) * 2)?;
+    let components = ligature_array + usize::from(attach_offset);
+    let last = usize::from(reader.u16_at(components)?).checked_sub(1)?;
+    let record = components + 2 + last * usize::from(class_count) * 2;
+    let anchor_offset = reader.u16_at(record + usize::from(class) * 2)?;
+    // A null offset means this class does not attach to this letter.
+    if anchor_offset == 0 {
+        return None;
+    }
+    let ligature_anchor = anchor_at(data, components + usize::from(anchor_offset))?;
+    attach(glyphs, ligature, position, ligature_anchor, mark_anchor);
+    Some(())
 }
 
 /// Attach a mark to the mark below it — a tone mark stacking on a vowel.

@@ -14,6 +14,7 @@
 pub mod cache;
 pub mod font;
 pub mod layout;
+mod optical;
 pub mod rendering;
 pub mod sfnt;
 pub mod text;

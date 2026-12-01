@@ -5,7 +5,7 @@ build {
     tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:87e8592233bf099b1bd454751fab089ca42176166a4a76565b388f70be058d6e"
+    source_graph "sha256:44313da54c84311786002896dba22c5ac440bc241faee00d0bc34bf4dad650e6"
 }
 
 source ".akr/project.akr" {
@@ -34,8 +34,8 @@ source ".akr/records/pixelkit/observations.akr" {
 }
 
 source ".akr/records/pixelkit/papercuts.akr" {
-    hash "sha256:b64e581889e3a1cdf1dd65b8e6db2a74733387fced14f3ebb3b82f1ae161734a"
-    records 18
+    hash "sha256:1333a2ef087ede7925d7525d1cb49dc9a7a009d54d66e86da79a51aefd636a8e"
+    records 20
 }
 
 source ".akr/records/pixelkit/policies.akr" {
@@ -49,8 +49,8 @@ source ".akr/records/pixelkit/questions.akr" {
 }
 
 source ".akr/records/pixelkit/work.akr" {
-    hash "sha256:277744ae85f69c094b91586b8fe213a363a16b5d3c6a087f37d9ab33107ffc6c"
-    records 27
+    hash "sha256:f58be6537543e62fd7f299d583d4f2d352a05099194f02a43f2b8e1acc041150"
+    records 28
 }
 
 resolution @pixelkit.decision.bidi-behind-feature/1 {
@@ -383,6 +383,18 @@ resolution @pixelkit.work.text-shaping-fallback/1 {
     hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
 }
 
+resolution @pixelkit.work.text-spacing/1 {
+    slot after
+    to @pixelkit.work.typeset-module/1
+    hash "sha256:a159f4323971f465e32b3e8797e3066c3ded166854591be8d38113de6df50754"
+}
+
+resolution @pixelkit.work.text-spacing/1 {
+    slot implements
+    to @pixelkit.policy.explicit-state-toolkit/1
+    hash "sha256:9be287129b701f1bfb1a6cd82f3232665a6647c2e543b2543cb66fa7a4ebd574"
+}
+
 resolution @pixelkit.work.typeset-module/1 {
     slot after
     to @pixelkit.work.gpu-presenter/1
@@ -664,6 +676,11 @@ seal @pixelkit.papercut.during-the-first-pixelkit-planning-lookup-akr/1 {
     hash "sha256:e968eba153f8a82e41bc3f364b402ae7bbd305e61633d951576931bff9036d18"
 }
 
+seal @pixelkit.papercut.lege-ocr-failed-at-publish-time-with-os-error-3/1 {
+    state verified
+    hash "sha256:d93bd162c629f41ae3f7b160e97e901ee37dcb54d29433c33fa71ed9161bca75"
+}
+
 seal @pixelkit.papercut.ocr-plus-separated-figures-needs-two-full/1 {
     state verified
     hash "sha256:8c0f6445a59490cb9982b6f76dc7c7ca30efba5648d312eeda7e335412030a6c"
@@ -712,6 +729,11 @@ seal @pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 {
 seal @pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 {
     state verified
     hash "sha256:fd10c02adf804be076d7f875484c333b412c6de8104b59f203baa82699d16e3d"
+}
+
+seal @pixelkit.papercut.tool-pdf-inspect-file-elementsoftypogr0000brin/1 {
+    state verified
+    hash "sha256:32d080460644c8bcf08cebdb440a6bfce966b0e25454d4de74cc168a4e515994"
 }
 
 seal @pixelkit.question.publish-readiness/1 {

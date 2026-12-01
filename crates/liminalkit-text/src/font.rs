@@ -6,9 +6,10 @@
 //! letter-spacing; that is what the shaper and the cache key on.
 
 use crate::layout::{self, Gdef, LayoutTable, ShapedGlyph};
+use crate::optical::OpticalKerning;
 use crate::rendering::VerticalZones;
 use crate::sfnt::{CharacterMap, FontMetrics, GlyphSource, HorizontalMetrics, Outline, Sfnt};
-use crate::typeset::FontFeatures;
+use crate::typeset::{Feature, FontFeatures};
 
 /// The substitution applied to every run, whatever [`FontFeatures`] says.
 ///
@@ -19,7 +20,8 @@ use crate::typeset::FontFeatures;
 /// to choose between, and a caller who wants one names its stylistic set.
 const SUBSTITUTION_FEATURES: [&[u8; 4]; 1] = [b"ccmp"];
 
-/// Positioning applied to every run: kerning, mark-to-base and mark-to-mark.
+/// Positioning applied to every run: mark-to-base and mark-to-mark, and
+/// kerning unless the run's features take it out.
 const POSITIONING_FEATURES: [&[u8; 4]; 3] = [b"kern", b"mark", b"mkmk"];
 
 /// One parsed face.
@@ -223,6 +225,12 @@ impl Face {
         if let Some(gpos) = &self.gpos {
             layout::apply_positioning(gpos, &self.gdef, positionings, &mut glyphs);
         }
+        let by_shape = features.has(Feature::OpticalKerning)
+            && features.has(Feature::Kerning)
+            && !self.has_feature(b"kern");
+        if let Some(kerning) = by_shape.then(|| OpticalKerning::of(self)).flatten() {
+            kerning.apply(text, cluster_base, &mut glyphs);
+        }
         glyphs
     }
 
@@ -337,7 +345,13 @@ fn lookups_with(
         return Vec::new();
     };
     let chosen = features.tags();
-    let tags: Vec<&[u8; 4]> = base.iter().copied().chain(chosen.iter()).collect();
+    let kerning = features.has(Feature::Kerning);
+    let tags: Vec<&[u8; 4]> = base
+        .iter()
+        .copied()
+        .filter(|tag| kerning || *tag != b"kern")
+        .chain(chosen.iter())
+        .collect();
     table.lookups_for(&tags)
 }
 
@@ -547,6 +561,79 @@ pub mod test_fonts {
 mod tests {
     use super::test_fonts::*;
     use super::*;
+
+    /// The first glyph's advance in `text`, less its advance alone: what
+    /// the face's kerning did to the pair. Design units.
+    fn kern(text: &str, features: FontFeatures) -> f32 {
+        let face = latin();
+        let alone: String = text.chars().take(1).collect();
+        let pair = face.shape_run_with(text, 0, false, features);
+        pair[0].x_advance - face.shape(&alone, 0)[0].x_advance
+    }
+
+    /// Values read from the face's own GPOS table (Noto Sans, 1000 units to
+    /// the em): the class pairs, one glyph pair (F and a full stop), and
+    /// pairs the table leaves alone.
+    #[test]
+    fn pairs_kern_by_what_the_face_says() {
+        let on = FontFeatures::DEFAULT;
+        for (pair, units) in [
+            ("AV", -40.0),
+            ("VA", -40.0),
+            ("To", -70.0),
+            ("Wa", -20.0),
+            ("P.", -130.0),
+            ("r.", -160.0),
+            ("AT", -70.0),
+            ("F.", -60.0),
+            ("f)", 40.0),
+            ("L\u{2019}", -80.0),
+            ("Av", 0.0),
+            ("HH", 0.0),
+            ("11", 0.0),
+        ] {
+            assert_eq!(kern(pair, on), units, "{pair}");
+        }
+    }
+
+    #[test]
+    fn kerning_can_be_taken_out_and_marks_still_attach() {
+        let off = FontFeatures::DEFAULT.without(Feature::Kerning);
+        assert_eq!(kern("AV", off), 0.0);
+        assert_eq!(kern("P.", off), 0.0);
+        // Mark attachment is not kerning: a Thai tone mark keeps its place.
+        let kerned = thai().shape("ก\u{0E34}\u{0E49}", 0);
+        let unkerned = thai().shape_run_with("ก\u{0E34}\u{0E49}", 0, false, off);
+        assert_eq!(kerned, unkerned);
+        assert_ne!(unkerned[2].y_offset, 0.0, "the tone mark sits on the vowel");
+    }
+
+    /// Noto Sans keeps one contextual rule in `kern`: an accent over a
+    /// dotless i is given room before a closing bracket (50 units), so the
+    /// two do not touch.
+    #[test]
+    fn an_accented_dotless_i_makes_room_for_a_bracket() {
+        let width = |text: &str| -> f32 {
+            let glyphs = latin().shape(text, 0);
+            glyphs.iter().take(2).map(|g| g.x_advance).sum()
+        };
+        let before_bracket = width("\u{0131}\u{0308})");
+        let before_letter = width("\u{0131}\u{0308}n");
+        assert_eq!(before_bracket - before_letter, 50.0);
+    }
+
+    /// An accent typed after the fl ligature sits over its second letter,
+    /// further right than the same accent over a lone f.
+    #[test]
+    fn a_mark_after_a_ligature_sits_on_its_last_letter() {
+        let face = latin();
+        // Not fi: an accent over an i first turns it into a dotless i.
+        let ligated = face.shape("fl\u{0301}", 0);
+        assert_eq!(ligated.len(), 2, "f and l are one glyph");
+        let over_f = face.shape("f\u{0301}", 0);
+        let from_origin = |glyphs: &[ShapedGlyph]| glyphs[0].x_advance + glyphs[1].x_offset;
+        assert!(from_origin(&ligated) > from_origin(&over_f) + 100.0);
+    }
 
     #[test]
     fn a_direction_mark_has_no_glyph() {

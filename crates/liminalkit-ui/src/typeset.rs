@@ -32,7 +32,7 @@ use liminalkit_effects::material::Fill;
 use liminalkit_raster::Rect;
 use liminalkit_text::typeset::{
     BreakMode, FillMode, FontFeatures, LayoutOptions, PaintPass, TextFill, TextLayout, TextPaint,
-    Typesetter,
+    TrackingCurve, Typesetter,
 };
 use liminalkit_text::{Align, Feature, TextRendering, TextStyle};
 
@@ -160,6 +160,8 @@ impl TypeStyle {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Typography {
     styles: [TypeStyle; 14],
+    /// Extra tracking, in ems, for a line set all in capitals.
+    capital_spacing: f32,
 }
 
 impl Typography {
@@ -206,12 +208,27 @@ impl Typography {
         };
         Typography {
             styles: TextRole::ALL.map(style),
+            capital_spacing: 0.0,
         }
     }
 
     /// How `role` is set.
     pub fn get(&self, role: TextRole) -> TypeStyle {
         self.styles[role.index()]
+    }
+
+    /// The style `role` sets `text` in: the role's own, with the
+    /// [capital spacing](Self::with_capital_spacing) added when the text is
+    /// all capitals. What [`Ui::text`] and its kin use for a line.
+    pub fn style_for(&self, role: TextRole, text: &str) -> TextStyle {
+        let style = self.get(role).style;
+        if self.capital_spacing == 0.0 || !liminalkit_text::typeset::is_capitals(text) {
+            return style;
+        }
+        TextStyle {
+            tracking: style.tracking + self.capital_spacing,
+            ..style
+        }
     }
 
     /// Set `role` differently.
@@ -250,6 +267,32 @@ impl Typography {
         for entry in &mut self.styles {
             entry.style.tracking += liminalkit_text::typeset::optical_tracking(entry.style.size);
         }
+        self
+    }
+
+    /// Track every role by its size along `curve`
+    /// ([`TrackingCurve::SCREEN`] opens small roles up and draws headings
+    /// together), added to whatever tracking a role already has. Sizes here
+    /// are taken as logical, so call it before [`scaled`](Self::scaled).
+    ///
+    /// [`TrackingCurve::SCREEN`]: liminalkit_text::typeset::TrackingCurve::SCREEN
+    #[must_use]
+    pub fn with_tracking_curve(mut self, curve: TrackingCurve) -> Typography {
+        for entry in &mut self.styles {
+            entry.style.tracking += curve.at(entry.style.size);
+        }
+        self
+    }
+
+    /// Space out any line that is all capitals by `ems` more
+    /// ([`CAPITAL_TRACKING`] is the books' value), whatever its role: capitals are fitted to stand beside lowercase, and a word of
+    /// them alone is too tight. Lowercase and mixed case are never touched.
+    /// One-line text only ([`Ui::text`] and its kin), not paragraphs.
+    ///
+    /// [`CAPITAL_TRACKING`]: liminalkit_text::typeset::CAPITAL_TRACKING
+    #[must_use]
+    pub fn with_capital_spacing(mut self, ems: f32) -> Typography {
+        self.capital_spacing = ems;
         self
     }
 
@@ -336,7 +379,7 @@ impl<'a> Ui<'a> {
             return;
         }
         let entry = self.typography.get(role);
-        let style = entry.style;
+        let style = self.typography.style_for(role, value);
         let fitted = self.text.truncate(value, area.w, style);
         let layout = self.text.typesetter().line(&fitted, style);
         let x = match align {
@@ -412,6 +455,43 @@ impl<'a> Ui<'a> {
         let options = LayoutOptions::wrapped(area.w.max(1) as f32)
             .with_mode(mode)
             .with_line_height((entry.style.size * entry.leading).round());
+        let layout = self.text.typesetter().layout(value, entry.style, &options);
+        let origin = [area.x as f32, area.y as f32];
+        self.draw_rendered(entry.rendering, &layout, origin, paint, None);
+        layout.height.ceil() as i32
+    }
+
+    /// The leading a paragraph of `role` text wants at `width` device
+    /// pixels: [`leading_for`] its size, its face's x-height and that
+    /// measure, in whole pixels. Pass it to
+    /// [`LayoutOptions::with_line_height`] for
+    /// [`paragraph_with`](Self::paragraph_with).
+    ///
+    /// [`leading_for`]: liminalkit_text::typeset::leading_for
+    pub fn leading_for(&mut self, role: TextRole, width: i32) -> f32 {
+        let style = self.typography.get(role).style;
+        let face = self.text.fonts().face(style.face);
+        let x_height = face.x_height().unwrap_or(face.units_per_em() * 0.48);
+        let x_height = x_height * style.size / face.units_per_em();
+        liminalkit_text::typeset::leading_for(style.size, x_height, width as f32).round()
+    }
+
+    /// A paragraph of `role` text laid out as `options` say, from `area`'s
+    /// top-left: for optical margins, letterspacing, a line gap, a
+    /// baseline grid, an indent or an alignment the other paragraph calls
+    /// do not offer. `options` without a line height gets the role's
+    /// leading. Returns the height it takes.
+    pub fn paragraph_with(
+        &mut self,
+        area: Rect,
+        role: TextRole,
+        value: &str,
+        paint: &TextPaint,
+        options: LayoutOptions,
+    ) -> i32 {
+        let entry = self.typography.get(role);
+        let leading = (entry.style.size * entry.leading).round();
+        let options = options.with_line_height(options.line_height.unwrap_or(leading));
         let layout = self.text.typesetter().layout(value, entry.style, &options);
         let origin = [area.x as f32, area.y as f32];
         self.draw_rendered(entry.rendering, &layout, origin, paint, None);
@@ -721,6 +801,21 @@ mod tests {
             last_ink(0, 121, 200).is_some(),
             "the fraction is right of it"
         );
+
+        let plain = Typography::from_styles(TextStyle::new(LATIN, 14.0), theme().heading);
+        let small = Typography::from_styles(TextStyle::new(LATIN, 12.0), theme().heading);
+        let curved = small.with_tracking_curve(TrackingCurve::SCREEN);
+        assert_eq!(curved.get(TextRole::Body).style.tracking, 0.0);
+        assert!(curved.get(TextRole::Caption).style.tracking > 0.0);
+        assert!(curved.get(TextRole::Display).style.tracking < 0.0);
+        let capitals = plain.with_capital_spacing(0.06);
+        let body = plain.get(TextRole::Body).style;
+        assert_eq!(capitals.style_for(TextRole::Body, "Total"), body);
+        assert_eq!(
+            capitals.style_for(TextRole::Body, "TOTAL").tracking,
+            body.tracking + 0.06
+        );
+        assert_eq!(plain.style_for(TextRole::Body, "TOTAL"), body);
 
         let spaced = Typography::from_styles(TextStyle::new(LATIN, 14.0), theme().heading)
             .with_optical_tracking();

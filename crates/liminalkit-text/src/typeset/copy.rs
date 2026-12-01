@@ -155,22 +155,114 @@ pub fn decimal_split(text: &str) -> Option<usize> {
     Some(at)
 }
 
-/// Letter-spacing, in ems, that small type wants: none at 10 point and
-/// above, growing as the size falls.
+/// Letter-spacing as it changes with the size of the type: a table of
+/// sizes and the tracking each wants, read off in between.
 ///
-/// A face cut for small sizes is not its 10-point design shrunk: its
-/// letters are wider and set further apart. Computer Modern at 5 point is
-/// a quarter wider in its unit than half of the 10 point (Knuth, *TeX and
-/// METAFONT*, 1979, part 3 appendix E: `pu` 25/72 against 20/72). A face
-/// with one design for all sizes can be given the spacing part of that:
-/// about a quarter of a letter's width at 5 point, in proportion between.
-/// `size_px` is in logical pixels (a point is 4/3 of one).
+/// One design drawn at every size is too tight when small and too loose
+/// when large. A face cut for one size knows that already; a face scaled
+/// from one outline has to be told. Sizes are in logical pixels, tracking
+/// in ems.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackingCurve {
+    points: &'static [(f32, f32)],
+}
+
+impl TrackingCurve {
+    /// For text read on a screen: opened up below 12 pixels, drawn
+    /// together above, level from 17.
+    ///
+    /// The numbers are the tracking Apple publishes for its system face, SF
+    /// Pro, from 6 to 17 points (Human Interface Guidelines, Typography,
+    /// "Tracking values", as read in December 2026; a point there is a
+    /// logical pixel). Beyond 17 that table follows SF Pro's change to its
+    /// display design, which is about that face and not about size, so the
+    /// curve is held level instead. They were drawn for a face with SF's
+    /// proportions; another sans is served by their shape more than by
+    /// their last digit.
+    pub const SCREEN: TrackingCurve = TrackingCurve::new(&[
+        (6.0, 0.041),
+        (7.0, 0.034),
+        (8.0, 0.026),
+        (9.0, 0.019),
+        (10.0, 0.012),
+        (11.0, 0.006),
+        (12.0, 0.0),
+        (13.0, -0.006),
+        (14.0, -0.011),
+        (15.0, -0.016),
+        (16.0, -0.020),
+        (17.0, -0.026),
+    ]);
+
+    /// For small type only, by the measure of a face cut in several sizes:
+    /// nothing at 10 point (13.33 pixels) and above, growing to an eighth
+    /// of an em at 5 point.
+    ///
+    /// A face cut for small sizes is not its 10-point design shrunk: its
+    /// letters are wider and set further apart. Computer Modern at 5 point
+    /// is a quarter wider in its unit than half of the 10 point (Knuth,
+    /// *TeX and METAFONT*, 1979, part 3 appendix E: `pu` 25/72 against
+    /// 20/72). A face with one design for all sizes can be given the
+    /// spacing part of that: about a quarter of a letter's width, taking a
+    /// lowercase letter as half an em.
+    pub const SMALL_PRINT: TrackingCurve =
+        TrackingCurve::new(&[(5.0 / 0.75, 0.125), (10.0 / 0.75, 0.0)]);
+
+    /// A curve through `points`: pairs of a size in logical pixels and a
+    /// tracking in ems, in order of size. Below the first size and above
+    /// the last, the tracking stays at theirs.
+    pub const fn new(points: &'static [(f32, f32)]) -> TrackingCurve {
+        TrackingCurve { points }
+    }
+
+    /// The tracking, in ems, for type of `size_px` logical pixels.
+    pub fn at(&self, size_px: f32) -> f32 {
+        let (Some(first), Some(last)) = (self.points.first(), self.points.last()) else {
+            return 0.0;
+        };
+        if size_px <= first.0 {
+            return first.1;
+        }
+        let above = self.points.partition_point(|point| point.0 < size_px);
+        let Some(next) = self.points.get(above) else {
+            return last.1;
+        };
+        let before = self.points[above - 1];
+        let along = (size_px - before.0) / (next.0 - before.0).max(f32::EPSILON);
+        before.1 + (next.1 - before.1) * along
+    }
+}
+
+/// Letter-spacing, in ems, that small type wants: none at 10 point and
+/// above, growing as the size falls. [`TrackingCurve::SMALL_PRINT`] by
+/// another name. `size_px` is in logical pixels (a point is 4/3 of one).
 pub fn optical_tracking(size_px: f32) -> f32 {
-    /// A lowercase letter's advance, in ems, near enough for any text face.
-    const LETTER: f32 = 0.5;
-    let points = size_px * 0.75;
-    let smaller = ((10.0 - points) / 5.0).clamp(0.0, 1.0);
-    0.25 * LETTER * smaller
+    TrackingCurve::SMALL_PRINT.at(size_px)
+}
+
+/// The letter-spacing, in ems, for a line set all in capitals or small
+/// capitals: "the normal value for letterspacing these sequences of small
+/// or full caps is 5% to 10% of the type size" (Bringhurst, *The Elements
+/// of Typographic Style*, 2nd ed. 1996, section 2.1.6, p. 30). This is
+/// near the low end, for labels in an interface; a title can take the
+/// whole range. Lowercase is not letterspaced (the same book, 2.1.7).
+pub const CAPITAL_TRACKING: f32 = 0.06;
+
+/// Whether `text` is set all in capitals: it has at least two letters that
+/// have a case, and none of them is lowercase. Figures, spaces and
+/// punctuation do not count either way, and a script without case (Thai)
+/// is never capitals.
+pub fn is_capitals(text: &str) -> bool {
+    let mut capitals = 0;
+    for character in text.chars() {
+        if character.is_lowercase() {
+            return false;
+        }
+        if character.is_uppercase() {
+            capitals += 1;
+        }
+    }
+    capitals >= 2
 }
 
 /// The distance between baselines for type of `size_px` logical pixels, by
@@ -185,9 +277,63 @@ pub fn leading(size_px: f32) -> f32 {
     (size_px * 1.2).max(size_px + least / 0.75)
 }
 
+/// The distance between baselines for running text of `size_px`, with
+/// lowercase letters `x_height_px` high, set to a line `measure_px` long:
+/// the size, and more lead the longer the line.
+///
+/// "To calculate how much extra lead to add, simply divide the measure (in
+/// picas) by the size of the type (in points)", to the nearest half point:
+/// 11 point over 24 picas is set 11 on 13, over 30 picas 11 on 13.5
+/// (Felici, *The Complete Manual of Typography*, 2nd ed. 2012, p. 123). A
+/// pica is 12 points, so the extra lead in points is the measure in ems
+/// over 12, whatever the size. Hochuli says the same without a number:
+/// "the longer the line, the more linespacing it needs" (*Detail in
+/// Typography*, 2008, p. 47).
+///
+/// Both add that a face that is large on its body needs more, and neither
+/// says how much. This adds what the x-height is over 48% of the size by,
+/// up to a tenth of the size: that amount is this crate's.
+///
+/// Sizes are logical pixels (a point is 4/3 of one). The half-point
+/// rounding is left out: round to whole device pixels instead. On a short
+/// measure this is tighter than [`leading`], as Felici means it to be; an
+/// interface that wants air takes the larger of the two.
+pub fn leading_for(size_px: f32, x_height_px: f32, measure_px: f32) -> f32 {
+    /// Points to a pica, and pixels to a point.
+    const PICA: f32 = 12.0;
+    const POINT: f32 = 4.0 / 3.0;
+    /// An x-height that asks for nothing extra, as a share of the size.
+    const ORDINARY_X_HEIGHT: f32 = 0.48;
+    if size_px <= 0.0 {
+        return 0.0;
+    }
+    let ems = (measure_px / size_px).max(0.0);
+    let for_measure = ems / PICA * POINT;
+    let for_x_height = (x_height_px / size_px - ORDINARY_X_HEIGHT).clamp(0.0, 0.1) * size_px;
+    size_px + for_measure + for_x_height
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_lines_and_large_faces_are_led_more() {
+        // Felici's own examples, in points: 11 over 24 picas is 11 on 13
+        // (13.18 before his rounding), over 30 picas 11 on 13.5 (13.73).
+        let points = |size: f32, picas: f32| {
+            leading_for(size / 0.75, size / 0.75 * 0.45, picas * 12.0 / 0.75) * 0.75
+        };
+        assert!((points(11.0, 24.0) - 13.18).abs() < 0.01);
+        assert!((points(11.0, 30.0) - 13.73).abs() < 0.01);
+        // An x-height of 54% of the size: 6% of the size more.
+        let plain = leading_for(16.0, 7.0, 480.0);
+        assert!((leading_for(16.0, 8.64, 480.0) - (plain + 0.96)).abs() < 1e-3);
+        // Never under the size, and nothing for nothing.
+        assert_eq!(leading_for(16.0, 5.0, 0.0), 16.0);
+        assert_eq!(leading_for(0.0, 0.0, 100.0), 0.0);
+        assert!(leading_for(16.0, 7.0, 900.0) > leading_for(16.0, 7.0, 500.0));
+    }
 
     #[test]
     fn quotes_turn_by_what_they_stand_against() {
@@ -237,12 +383,44 @@ mod tests {
     }
 
     #[test]
+    fn screen_tracking_opens_small_type_and_closes_large() {
+        let screen = TrackingCurve::SCREEN;
+        assert_eq!(screen.at(12.0), 0.0);
+        assert_eq!(screen.at(6.0), 0.041);
+        assert_eq!(screen.at(3.0), 0.041, "held below the table");
+        assert_eq!(screen.at(17.0), -0.026);
+        assert_eq!(screen.at(40.0), -0.026, "and above it");
+        assert!(
+            (screen.at(9.5) - 0.0155).abs() < 1e-5,
+            "read off in between"
+        );
+        // Never looser as the type grows.
+        let sizes: Vec<f32> = (10..80).map(|step| step as f32 * 0.5).collect();
+        assert!(sizes
+            .windows(2)
+            .all(|pair| screen.at(pair[1]) <= screen.at(pair[0])));
+    }
+
+    #[test]
+    fn capitals_are_told_from_mixed_case() {
+        assert!(is_capitals("TOTAL"));
+        assert!(is_capitals("VAT 7%"));
+        assert!(is_capitals("ÉTÉ"));
+        assert!(!is_capitals("Total"));
+        assert!(!is_capitals("A"), "one letter is not a setting");
+        assert!(!is_capitals("42.00"));
+        assert!(!is_capitals("ยอดรวม"));
+        assert!(!is_capitals(""));
+    }
+
+    #[test]
     fn small_type_is_spaced_out_and_leading_follows_the_size() {
         assert_eq!(optical_tracking(16.0), 0.0);
         assert_eq!(optical_tracking(13.34), 0.0, "ten point");
         assert!((optical_tracking(10.0) - 0.0625).abs() < 1e-4, "7.5 point");
         assert!((optical_tracking(6.667) - 0.125).abs() < 1e-3, "5 point");
         assert_eq!(optical_tracking(2.0), 0.125, "and no more below it");
+        assert_eq!(TrackingCurve::new(&[]).at(12.0), 0.0);
         // 10 on 12 and 9 on 10.8 (a fifth beats the one point).
         assert!((leading(13.333) - 16.0).abs() < 0.01);
         assert!((leading(12.0) - 14.4).abs() < 0.01);
