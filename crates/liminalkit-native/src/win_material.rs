@@ -117,8 +117,8 @@ use std::ffi::c_void;
 
 use liminalkit_effects::geom::Argb;
 use liminalkit_shell::SystemAppearance;
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::Window;
+use liminalkit_windowing::WindowHandles;
+use raw_window_handle::RawWindowHandle;
 use winsafe::{self as w, co, HWND};
 
 use crate::material::{FrameCorners, FrameStyle, MaterialSupport, NativeMaterial, Region};
@@ -269,7 +269,7 @@ pub(crate) struct Backend {
 
 impl Backend {
     /// Connect to `window`.
-    pub(crate) fn attach(window: &Window) -> Result<Backend, String> {
+    pub(crate) fn attach(window: &dyn WindowHandles) -> Result<Backend, String> {
         let handle = window.window_handle().map_err(|error| error.to_string())?;
         let RawWindowHandle::Win32(handle) = handle.as_raw() else {
             return Err("the window is not a Win32 window".to_owned());

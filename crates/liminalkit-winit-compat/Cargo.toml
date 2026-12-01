@@ -1,0 +1,18 @@
+[package]
+name = "liminalkit-winit-compat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Winit and its optional accessibility adapter for LiminalKit's compatibility host."
+
+[dependencies]
+winit.workspace = true
+accesskit_winit = { version = "0.34", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"], optional = true }
+
+[features]
+accessibility = ["dep:accesskit_winit"]
+
+[lints]
+workspace = true

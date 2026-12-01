@@ -1,4 +1,4 @@
-//! The presenter: a wgpu swapchain on a winit window.
+//! The presenter: a wgpu swapchain on a desktop surface target.
 //!
 //! [`GpuPresenter`] owns one surface, one device and one
 //! [`EffectRenderer`]. A frame with no effects (the software path's XRGB
@@ -47,7 +47,7 @@
 //! was made transparent ([`WindowConfig::transparent`](liminalkit_windowing::WindowConfig::transparent));
 //! elsewhere the window's own background fills in behind it. On Windows a
 //! transparent window cannot be drawn into by the software presenter, so
-//! there the fallback of [`presenter_or_software`](crate::presenter_or_software)
+//! there the fallback of [`surface_presenter_or_software`](crate::surface_presenter_or_software)
 //! leaves such a window empty; it is reached only when no adapter at all,
 //! not even the system's software one, can present.
 
@@ -56,7 +56,7 @@ use std::sync::{Arc, Mutex};
 use liminalkit_effects::frame::EffectFrame;
 use liminalkit_raster::WindowBuffer;
 use liminalkit_shell::{PresentError, Presenter, PresenterBackend};
-use winit::window::Window;
+use liminalkit_windowing::SurfaceTarget;
 
 use crate::renderer::{self, EffectRenderer, Stage, PRESENT_WGSL};
 
@@ -114,7 +114,6 @@ pub struct GpuPresenter {
     error: Arc<Mutex<Option<String>>>,
     backend: wgpu::Backend,
     adapter: String,
-    _window: Arc<Window>,
 }
 
 impl std::fmt::Debug for GpuPresenter {
@@ -132,18 +131,20 @@ impl std::fmt::Debug for GpuPresenter {
 
 impl GpuPresenter {
     /// A presenter for `window` with the default [`GpuOptions`].
-    pub fn new(window: Arc<Window>) -> Result<GpuPresenter, PresentError> {
+    pub fn new(window: impl Into<SurfaceTarget>) -> Result<GpuPresenter, PresentError> {
         GpuPresenter::with_options(window, GpuOptions::default())
     }
 
     /// A presenter for `window`. Fails when no adapter can present to the
     /// window, or when the device cannot run the shaders; the caller can
-    /// then fall back to softbuffer, as [`crate::presenter_or_software`]
+    /// then fall back to softbuffer, as [`crate::surface_presenter_or_software`]
     /// does.
     pub fn with_options(
-        window: Arc<Window>,
+        window: impl Into<SurfaceTarget>,
         options: GpuOptions,
     ) -> Result<GpuPresenter, PresentError> {
+        let window = window.into();
+        let (width, height) = window.initial_size();
         let mut descriptor =
             wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(window.clone()));
         if options.see_through && wgpu::Dx12SwapchainKind::from_env().is_none() {
@@ -151,9 +152,7 @@ impl GpuPresenter {
                 wgpu::Dx12SwapchainKind::DxgiFromVisual;
         }
         let instance = wgpu::Instance::new(descriptor);
-        let surface = instance
-            .create_surface(window.clone())
-            .map_err(backend_error)?;
+        let surface = instance.create_surface(window).map_err(backend_error)?;
         let adapter = pick_adapter(&instance, &surface, options.see_through)?;
         let missing = wgpu::DownlevelFlags::VERTEX_STORAGE;
         if !adapter.get_downlevel_capabilities().flags.contains(missing) {
@@ -187,13 +186,12 @@ impl GpuPresenter {
                 | wgpu::CompositeAlphaMode::Auto
                 | wgpu::CompositeAlphaMode::Inherit
         );
-        let size = window.inner_size();
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             color_space: wgpu::SurfaceColorSpace::Auto,
-            width: size.width.max(1),
-            height: size.height.max(1),
+            width: width.max(1),
+            height: height.max(1),
             present_mode: if options.vsync {
                 wgpu::PresentMode::Fifo
             } else {
@@ -258,7 +256,6 @@ impl GpuPresenter {
             error,
             backend,
             adapter: info.name,
-            _window: window,
         })
     }
 

@@ -16,7 +16,7 @@ liminalkit-raster = { workspace = true }
 liminalkit-shell = { workspace = true }
 liminalkit-effects = { workspace = true }
 liminalkit-windowing = { workspace = true }
-winit = { workspace = true }
+raw-window-handle = "0.6"
 accesskit = { version = "0.25", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -83,6 +83,9 @@ liminalkit = { path = "../liminalkit", features = ["native"] }
 liminalkit-test-fonts = { workspace = true }
 
 [features]
+default = ["winit-host"]
+winit-host = ["liminalkit-windowing/winit-host"]
+win32-host = ["liminalkit-windowing/win32-host"]
 # Forward the application's semantic tree through the native-control host.
 accessibility = ["liminalkit-windowing/accessibility", "dep:accesskit"]
 # Linux: read dark mode, the accent colour, contrast and reduced motion from

@@ -100,11 +100,15 @@ pub mod native;
 
 pub mod app;
 
-pub use app::{run, App, Context, Screen};
+#[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
+pub use app::run;
+pub use app::{App, Context, Screen};
 
 /// The names an ordinary screen uses, in one import.
 pub mod prelude {
-    pub use crate::app::{run, App, Context, Screen};
+    #[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
+    pub use crate::app::run;
+    pub use crate::app::{App, Context, Screen};
     pub use crate::raster::{Painter, RasterKernel, Rect, WindowBuffer};
     pub use crate::shell::{Input, KeyInput, Modifiers, MouseButton, Scale};
     pub use crate::text::{
@@ -115,7 +119,7 @@ pub mod prelude {
         Length, Menu, Overlay, ScrollState, TableState, TextAreaState, TextFieldState, TextRole,
         Theme, Tooltip, Typography, Ui,
     };
-    pub use crate::windowing::{
-        run_app, run_windows, CursorShape, PixelApp, Waker, WindowConfig, WindowRequest,
-    };
+    #[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
+    pub use crate::windowing::{run_app, run_windows};
+    pub use crate::windowing::{CursorShape, PixelApp, Waker, WindowConfig, WindowRequest};
 }

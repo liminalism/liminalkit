@@ -37,8 +37,8 @@ use std::rc::Rc;
 use liminalkit_raster::Rect;
 use liminalkit_shell::scroll::{ScrollSettings, SourceHint, WheelLines, WheelSample, WheelUnit};
 use liminalkit_shell::SystemAppearance;
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::Window;
+use liminalkit_windowing::WindowHandles;
+use raw_window_handle::RawWindowHandle;
 use winsafe::guard::DeleteObjectGuard;
 use winsafe::{self as w, co, HWND, POINT, SIZE};
 
@@ -333,7 +333,7 @@ fn colour(rgb: u32) -> w::COLORREF {
 }
 
 /// Start putting controls in `window`.
-pub(crate) fn attach(shared: &Rc<Shared>, window: &Window) -> Result<(), String> {
+pub(crate) fn attach(shared: &Rc<Shared>, window: &dyn WindowHandles) -> Result<(), String> {
     detach(shared);
     let handle = window.window_handle().map_err(|error| error.to_string())?;
     let RawWindowHandle::Win32(handle) = handle.as_raw() else {

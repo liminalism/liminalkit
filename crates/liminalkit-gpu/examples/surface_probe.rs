@@ -18,6 +18,7 @@ use liminalkit_effects::instance::Instance;
 use liminalkit_gpu::{wgpu, GpuPresenter};
 use liminalkit_raster::WindowBuffer;
 use liminalkit_shell::Presenter;
+use liminalkit_windowing::SurfaceTarget;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -33,9 +34,9 @@ impl ApplicationHandler for Probe {
             .with_transparent(true);
         match event_loop.create_window(attributes) {
             Ok(window) => {
-                let window = Arc::new(window);
-                probe(window.clone());
-                present(window);
+                let target = SurfaceTarget::from(Arc::new(window));
+                probe(target.clone());
+                present(target);
             }
             Err(error) => eprintln!("no window: {error}"),
         }
@@ -45,7 +46,7 @@ impl ApplicationHandler for Probe {
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
 }
 
-fn probe(window: Arc<Window>) {
+fn probe(window: SurfaceTarget) {
     let kinds = [
         (
             "DX12, swapchain from the window handle",
@@ -114,8 +115,9 @@ fn main() {
 }
 
 /// Present a plain frame and a frame with effects through the presenter.
-fn present(window: Arc<Window>) {
-    let mut presenter = match GpuPresenter::new(window.clone()) {
+fn present(window: SurfaceTarget) {
+    let (width, height) = window.initial_size();
+    let mut presenter = match GpuPresenter::new(window) {
         Ok(presenter) => presenter,
         Err(error) => {
             println!("GpuPresenter: {error}");
@@ -124,8 +126,7 @@ fn present(window: Arc<Window>) {
     };
     println!("{presenter:?}");
     println!("see-through: {}", presenter.see_through());
-    let size = window.inner_size();
-    let mut buffer = WindowBuffer::new(size.width.max(1), size.height.max(1));
+    let mut buffer = WindowBuffer::new(width.max(1), height.max(1));
     buffer.pixels.fill(0x00E6_E8EC);
     println!("plain frame: {:?}", presenter.present(&buffer));
     buffer.pixels.fill(0);

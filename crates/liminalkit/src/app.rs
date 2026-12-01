@@ -39,9 +39,10 @@ use liminalkit_shell::{
 };
 use liminalkit_text::{FontSet, TextCache};
 use liminalkit_ui::{Focus, Theme, Ui};
+#[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
+use liminalkit_windowing::{run_app, WindowConfig};
 use liminalkit_windowing::{
-    run_app, CursorShape, FrameInfo, ImeCursorArea, ImeEvent, PixelApp, Waker, WindowConfig,
-    WindowRequest,
+    CursorShape, FrameInfo, ImeCursorArea, ImeEvent, PixelApp, Waker, WindowRequest,
 };
 
 /// What a screen can ask of the host during one frame, and what the host
@@ -281,6 +282,7 @@ impl<S: Screen> App<S> {
 
     /// Open a window and run until the screen asks to exit or the window is
     /// closed.
+    #[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
     pub fn run(mut self, config: WindowConfig) -> Result<(), Box<dyn std::error::Error>>
     where
         S: 'static,
@@ -291,7 +293,7 @@ impl<S: Screen> App<S> {
 
     /// The window title, for an application that hands this `App` to a
     /// host itself (wrapped in `native`'s host, or run with its own
-    /// presenter) and so never calls [`App::run`]: the title names the
+    /// presenter) and skips the desktop runner. The title names the
     /// accessibility tree's root.
     pub fn window_title(mut self, title: &str) -> App<S> {
         self.window_title = title.to_owned();
@@ -300,6 +302,7 @@ impl<S: Screen> App<S> {
 
     /// [`App::run`] with a presenter of the application's choosing in place
     /// of the software one: `liminalkit::gpu::presenter_or_software()`.
+    #[cfg(feature = "winit-host")]
     pub fn run_with_presenter(
         mut self,
         config: WindowConfig,
@@ -310,6 +313,20 @@ impl<S: Screen> App<S> {
     {
         self.window_title = config.title.clone();
         liminalkit_windowing::run_app_with_presenter(self, config, Some(presenter))
+    }
+
+    /// Run using a surface presenter on the selected desktop host.
+    #[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
+    pub fn run_with_surface_presenter(
+        mut self,
+        config: WindowConfig,
+        presenter: liminalkit_windowing::SurfacePresenterFactory,
+    ) -> Result<(), Box<dyn std::error::Error>>
+    where
+        S: 'static,
+    {
+        self.window_title = config.title.clone();
+        liminalkit_windowing::run_app_with_surface_presenter(self, config, presenter)
     }
 
     /// Run full screen on a bare Linux display through DRM/KMS.
@@ -323,6 +340,7 @@ impl<S: Screen> App<S> {
 }
 
 /// [`App::new`] then [`App::run`]: a screen, its fonts, a window.
+#[cfg(any(feature = "winit-host", all(windows, feature = "win32-host")))]
 pub fn run<S: Screen + 'static>(
     screen: S,
     fonts: &'static FontSet,

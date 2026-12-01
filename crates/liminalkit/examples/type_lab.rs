@@ -508,8 +508,8 @@ fn main() {
 
     #[cfg(feature = "gpu")]
     if has("--gpu") {
-        let presenter = liminalkit::gpu::presenter_or_software();
-        liminalkit::windowing::run_app_with_presenter(app, config, Some(presenter)).expect("run");
+        let presenter = liminalkit::gpu::surface_presenter_or_software();
+        liminalkit::windowing::run_app_with_surface_presenter(app, config, presenter).expect("run");
         return;
     }
     run_app(app, config).expect("run");

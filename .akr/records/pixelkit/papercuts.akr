@@ -117,6 +117,17 @@ record pixelkit.papercut.ocr-plus-separated-figures-needs-two-full/1 : papercut 
     created_at 2026-12-01
 }
 
+record pixelkit.papercut.on-windows-cargo-finished-the-panes-check-but/1 : papercut {
+    title "On Windows cargo finished the panes check, but rustc could not finalize…"
+    state verified
+    statement """
+        On Windows cargo finished the panes check, but rustc could not finalize several incremental compilation directories with OS error 5. The build succeeded and only cache reuse was affected.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
 record pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 : papercut {
     title "On Windows with core.autocrlf=true, .akr/akr.lock and…"
     state verified
@@ -129,6 +140,17 @@ record pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 : pap
     created_at 2026-11-06
 }
 
+record pixelkit.papercut.passing-a-glob-to-rg-for-a-cargo-registry-path/1 : papercut {
+    title "Passing a glob to rg for a Cargo registry path did not expand in…"
+    state verified
+    statement """
+        Passing a glob to rg for a Cargo registry path did not expand in PowerShell. Exact version directories avoid treating the wildcard as a literal.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
 record pixelkit.papercut.recording-the-sibling-formatting-result-failed/1 : papercut {
     title "Recording the sibling formatting result failed because the retained…"
     state verified
@@ -138,6 +160,17 @@ record pixelkit.papercut.recording-the-sibling-formatting-result-failed/1 : pape
     observed_at git:614c9c6e84ce3cd0bc6c81988f636b493b30a497
     author "codex"
     created_at 2026-10-09
+}
+
+record pixelkit.papercut.sccache-returned-exit-code-1-without-a-rustc/1 : papercut {
+    title "sccache returned exit code 1 without a rustc diagnostic during native…"
+    state verified
+    statement """
+        sccache returned exit code 1 without a rustc diagnostic during native test compilation. Retrying with RUSTC_WRAPPER empty completed the tests and Clippy.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
 }
 
 record pixelkit.papercut.scripted-exact-match-edits-to-crates-rs-failed/1 : papercut {
@@ -217,6 +250,61 @@ record pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 : papercut
     observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
     author "claude"
     created_at 2026-11-03
+}
+
+record pixelkit.papercut.the-running-summary-rejected-a-heading-longer/1 : papercut {
+    title "The running summary rejected a heading longer than fifty characters,…"
+    state verified
+    statement """
+        The running summary rejected a heading longer than fifty characters, and Bash brace expansion caused two PowerShell search parses to fail. Short headings and explicit paths worked.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
+record pixelkit.papercut.the-touch-injection-fixture-created-a-win32/1 : papercut {
+    title "The touch injection fixture created a Win32 window but WindowFromPoint…"
+    state verified
+    statement """
+        The touch injection fixture created a Win32 window but WindowFromPoint could not hit it even with topmost set, so the runner withheld the synthetic gesture.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
+record pixelkit.papercut.the-windowing-context-bundle-exceeded-the/1 : papercut {
+    title "The windowing context bundle exceeded the default budget and the…"
+    state verified
+    statement """
+        The windowing context bundle exceeded the default budget and the suggested retry lowered it. Narrowing the scope to the resize module let the full bundle render.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
+record pixelkit.papercut.the-windows-binding-moved-himc-from/1 : papercut {
+    title "The Windows binding moved HIMC from Globalization to UI Input Ime…"
+    state verified
+    statement """
+        The Windows binding moved HIMC from Globalization to UI Input Ime between dependency versions. Checking the installed binding declarations fixed the import.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
+record pixelkit.papercut.the-windows-test-runner-launched-the-external/1 : papercut {
+    title "The Windows test runner launched the external fixture in session 1, but…"
+    state verified
+    statement """
+        The Windows test runner launched the external fixture in session 1, but neither activation nor a verified fixture click produced foreground focus. Desktop drag validation needs an interactive session.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
 }
 
 record pixelkit.papercut.tool-pdf-inspect-file-elementsoftypogr0000brin/1 : papercut {

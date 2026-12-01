@@ -15,16 +15,49 @@ liminalkit-raster = { workspace = true }
 liminalkit-shell = { workspace = true }
 # `EffectFrame`, which a GPU presenter is handed: the std-only core.
 liminalkit-effects = { workspace = true }
-winit = { workspace = true }
-softbuffer = { workspace = true }
-accesskit_winit = { version = "0.34", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"], optional = true }
+liminalkit-winit-compat = { version = "0.6.5", path = "../liminalkit-winit-compat", optional = true }
+softbuffer = { workspace = true, optional = true }
+raw-window-handle = "0.6"
 accesskit = { version = "0.25", optional = true }
 
-[lints]
-workspace = true
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = { version = "0.35", optional = true }
+windows-sys = { version = "0.61", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Input_Ime",
+    "Win32_UI_Input_Pointer",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dev-dependencies]
+liminalkit-text.workspace = true
+liminalkit-test-fonts.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Accessibility"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Memory"] }
 
 [features]
+default = ["winit-host"]
+winit-host = ["dep:liminalkit-winit-compat", "software-presenter"]
+win32-host = ["dep:windows-sys", "software-presenter"]
+software-presenter = ["dep:softbuffer"]
 # Publish each window's application-supplied semantic tree to platform
 # assistive technology through AccessKit. Off by default: a kiosk on a Pi has
 # no screen reader, and the adapter is a dependency the counter never pays for.
-accessibility = ["dep:accesskit", "dep:accesskit_winit"]
+accessibility = ["dep:accesskit", "dep:accesskit_windows", "liminalkit-winit-compat?/accessibility"]
+
+[[example]]
+name = "resize_probe"
+required-features = ["winit-host", "win32-host"]

@@ -5,7 +5,7 @@ build {
     tool "akr 0.8.1"
     grammar "0.1"
     vocabulary "0.3"
-    source_graph "sha256:803dcd1b56448ead5d2dd4510ae3497fbd3ca5bb6a0ad97d915b111d79af7437"
+    source_graph "sha256:8ae72d888a07dcc6112caf4bf1fb710ef61e2c86c3291be59fdcec7d7b01f402"
 }
 
 source ".akr/project.akr" {
@@ -14,13 +14,13 @@ source ".akr/project.akr" {
 }
 
 source ".akr/records/pixelkit/decisions.akr" {
-    hash "sha256:7746798524c9e26d68a9cfca98425911ca710869919d21b09e83832b5cfcd222"
+    hash "sha256:c5fd4249598bea7f0f3493264384ad3ca83ee170a8fd5754d0acd6366e77fcbd"
     records 18
 }
 
 source ".akr/records/pixelkit/evidence.akr" {
-    hash "sha256:9229e249f0fe2f9eefccf6b1fd746f4a5a2636bf91cd0e332172c63b6159f288"
-    records 38
+    hash "sha256:9f6374a67e5cdf87b46b29dcbb8efc0fa65165b2fac79b46876c72dc93888dfd"
+    records 41
 }
 
 source ".akr/records/pixelkit/milestones.akr" {
@@ -29,13 +29,13 @@ source ".akr/records/pixelkit/milestones.akr" {
 }
 
 source ".akr/records/pixelkit/observations.akr" {
-    hash "sha256:28157db4e03e6d528951736cb578fc53e50d4cb26313d9d4b728aa3ac2ef8adc"
-    records 3
+    hash "sha256:9a22362dd86b691856aced8fd4adc8689465d5261ccb0abc298726a8e1ae6c24"
+    records 5
 }
 
 source ".akr/records/pixelkit/papercuts.akr" {
-    hash "sha256:1333a2ef087ede7925d7525d1cb49dc9a7a009d54d66e86da79a51aefd636a8e"
-    records 20
+    hash "sha256:5fdc5d94c3d2cc11287467293bbd07196b2ef397472434fa1a869ca35117aded"
+    records 28
 }
 
 source ".akr/records/pixelkit/policies.akr" {
@@ -49,8 +49,8 @@ source ".akr/records/pixelkit/questions.akr" {
 }
 
 source ".akr/records/pixelkit/work.akr" {
-    hash "sha256:0e52d956f1abb8fc99d64199c1804194b235de95af1c0e1ff95726c5caedcc86"
-    records 28
+    hash "sha256:7f2030a012e1a2148ee420ffcad83a7cd7a33711466bc232c79c0528cc47f815"
+    records 29
 }
 
 resolution @pixelkit.decision.bidi-behind-feature/1 {
@@ -284,13 +284,13 @@ resolution @pixelkit.work.native-controls-macos/1 {
 resolution @pixelkit.work.native-controls-macos/1 {
     slot depends_on
     to @pixelkit.decision.unsafe-only-in-native-windows-backend/1
-    hash "sha256:78c4e7887cd604a2b07c6aa5ece1bd611b593589a22dfbebb24206f768ad7a14"
+    hash "sha256:1360ebcc15e7797189c945586b310a5013152ca5310562ba920acd4423e38731"
 }
 
 resolution @pixelkit.work.native-controls-windows/1 {
     slot implements
     to @pixelkit.decision.unsafe-only-in-native-windows-backend/1
-    hash "sha256:78c4e7887cd604a2b07c6aa5ece1bd611b593589a22dfbebb24206f768ad7a14"
+    hash "sha256:1360ebcc15e7797189c945586b310a5013152ca5310562ba920acd4423e38731"
 }
 
 resolution @pixelkit.work.native-materials/1 {
@@ -466,6 +466,11 @@ seal @pixelkit.evidence.crate-package-contents/1 {
     hash "sha256:3ad04548d7cae62e5efa2899ad5d84ba0ff3d2ef17f821e3c37c334ebd7c5617"
 }
 
+seal @pixelkit.evidence.desktop-resize-compatibility/1 {
+    state verified
+    hash "sha256:9e4b0506c8a3bf4776bbe6094f6ddb03d827be74753c49c4c211aba780fb2567"
+}
+
 seal @pixelkit.evidence.fonts-out-of-package-and-tests/1 {
     state verified
     hash "sha256:4b9ec63b0e80f9bd8c7f7d8a29ac73946a83f04970e84dae76db8d30b074eafb"
@@ -601,6 +606,16 @@ seal @pixelkit.evidence.touchscreen-tests/1 {
     hash "sha256:94fc92ef763e1d8bae132997fd1c80d19f7e3a03d96a8c1117d63f262d9fbed5"
 }
 
+seal @pixelkit.evidence.win32-host-parity-and-graphs/1 {
+    state verified
+    hash "sha256:77fb747736787456219660ca2c9e6a131b07fb3ad8ec3b8a916799fdd77c89d8"
+}
+
+seal @pixelkit.evidence.win32-touch-injection-no-device/1 {
+    state verified
+    hash "sha256:18f519eff21255894104cfed1400ceaf3a9ba6716ae6771ad924b7d6659ff377"
+}
+
 seal @pixelkit.evidence.windowing-live/1 {
     state verified
     hash "sha256:3d65c97b5cd2890d17ea35c5567aa5172142f8d5ee3e71d44f1e131970d27fb2"
@@ -621,9 +636,19 @@ seal @pixelkit.evidence.workspace-lint-and-docs-clean/1 {
     hash "sha256:47d1305b38903083b0c6432c17d05320417d5991ffca8c845466b7b0d5606646"
 }
 
+seal @pixelkit.observation.desktop-resize-windows-compat/1 {
+    state verified
+    hash "sha256:05228943b277173a1943178ec4ff3b309f91adcc1014f8dad79de5f6ee9f79ab"
+}
+
 seal @pixelkit.observation.recorded-backdrop-margin-differs-from-painting/1 {
     state verified
     hash "sha256:eb5a3db9643e001820f9015c69b1d518781457d4e58255237b6a0ae16444a3b9"
+}
+
+seal @pixelkit.observation.win32-consumer-graphs-omit-winit/1 {
+    state verified
+    hash "sha256:9fd225a0d752e1592d741d2d216219f55c2c5b380a108150507a8d259769bcec"
 }
 
 seal @pixelkit.observation.windows-touchpad-source-not-reported/1 {
@@ -686,14 +711,29 @@ seal @pixelkit.papercut.ocr-plus-separated-figures-needs-two-full/1 {
     hash "sha256:8c0f6445a59490cb9982b6f76dc7c7ca30efba5648d312eeda7e335412030a6c"
 }
 
+seal @pixelkit.papercut.on-windows-cargo-finished-the-panes-check-but/1 {
+    state verified
+    hash "sha256:c2bf72f20f8499c69b9c0ff997bd06c13229d9f1969f73c85875ddf8dcc466ce"
+}
+
 seal @pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 {
     state verified
     hash "sha256:6a41fc7e97915d1d70061adb5da5a6ab14573f3f267b6652c0984317a4afe732"
 }
 
+seal @pixelkit.papercut.passing-a-glob-to-rg-for-a-cargo-registry-path/1 {
+    state verified
+    hash "sha256:c0061b478111440e5348e5a9c9dd66e4b34b45114ae34e754e8883bf6e160001"
+}
+
 seal @pixelkit.papercut.recording-the-sibling-formatting-result-failed/1 {
     state verified
     hash "sha256:07444db44ebf88986848128bf9d7b1444b18b16b1b49d60cae6ef55c31f2b951"
+}
+
+seal @pixelkit.papercut.sccache-returned-exit-code-1-without-a-rustc/1 {
+    state verified
+    hash "sha256:08662815f4f59a0fa7f8d52ba5baff05b400ccfff43ee47a14b04888af6fba88"
 }
 
 seal @pixelkit.papercut.scripted-exact-match-edits-to-crates-rs-failed/1 {
@@ -729,6 +769,31 @@ seal @pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 {
 seal @pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 {
     state verified
     hash "sha256:fd10c02adf804be076d7f875484c333b412c6de8104b59f203baa82699d16e3d"
+}
+
+seal @pixelkit.papercut.the-running-summary-rejected-a-heading-longer/1 {
+    state verified
+    hash "sha256:85e375d646580153baeed73aa76a17bffed8944c1f29c4edc13e8539343302c9"
+}
+
+seal @pixelkit.papercut.the-touch-injection-fixture-created-a-win32/1 {
+    state verified
+    hash "sha256:52daf8b7f9798cf26f37617b57bfe4ca47c28df1a7e7d0ad45db6968bec2c4bc"
+}
+
+seal @pixelkit.papercut.the-windowing-context-bundle-exceeded-the/1 {
+    state verified
+    hash "sha256:b44c6b5ff13afccd4e00cde90f98b7ec35297ca701cc944c2fde0d53c64bc7e5"
+}
+
+seal @pixelkit.papercut.the-windows-binding-moved-himc-from/1 {
+    state verified
+    hash "sha256:cfab3c78fdbb5c3ece6436b3ffbedb6faffdb74c3ef40caf76724c1780f89f15"
+}
+
+seal @pixelkit.papercut.the-windows-test-runner-launched-the-external/1 {
+    state verified
+    hash "sha256:87b18701625f350e956885a98d961c2073765d6c097f7144aca35dd440bf81ae"
 }
 
 seal @pixelkit.papercut.tool-pdf-inspect-file-elementsoftypogr0000brin/1 {

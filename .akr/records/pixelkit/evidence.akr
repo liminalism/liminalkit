@@ -88,6 +88,19 @@ record pixelkit.evidence.crate-package-contents/1 : evidence {
     author "dk"
 }
 
+record pixelkit.evidence.desktop-resize-compatibility/1 : evidence {
+    title "External Win32 fixture, Notepad, File Explorer, and Edge resize 8/8 half-sides with 0 px anchor drift"
+    state verified
+    result pass
+    method observation
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    command "cargo test -p liminalkit-desktop-resize -- --ignored --test-threads=1 --nocapture"
+    summary """
+        Ran on Windows 11 Pro 10.0.26300 at 96 DPI (100% scale). Separate-process Win32 fixture passed all 8 half-sides with 0 px anchor drift, rejected fixed-size and maximized targets, kept the hold-mode overlay below an overlapping occluder window, honored a 320x240 WM_GETMINMAXINFO clamp, survived rapid 12-step reversal, restored bounds on Escape, preserved foreground focus, and detected mid-drag target exit. Real apps also passed 8/8 half-sides with 0 px anchor drift and clean restoration: Notepad 11.2609.11.0 (DWM border 5,5,5 px; min clamp 332x202), File Explorer 10.0.26100.10068 (7,7,7 px; 161x243), and Microsoft Edge 158.0.4370.45 (7,7,7 px; 516x90).
+        """
+    author "dk"
+}
+
 record pixelkit.evidence.fonts-out-of-package-and-tests/1 : evidence {
     title "Fonts absent from the text crate's package; every test configuration passes at 0.5.0"
     state verified
@@ -432,6 +445,32 @@ record pixelkit.evidence.touchscreen-tests/1 : evidence {
     summary """
         On the current working tree, all 440 workspace unit tests passed with all features; examples including touch compiled and doc tests passed. Six new tests cover native touch translation and cancellation, contact identity and gesture rebasing, invalid/stale motion, calibration, quick presses/cancellation, and primary-pointer ownership. Formatting and diff whitespace checks passed. No physical touchscreen, Linux/Pi hardware latency, or live window interaction was measured.
         """
+}
+
+record pixelkit.evidence.win32-host-parity-and-graphs/1 : evidence {
+    title "Winit-free win32-host passes App, UIA, controls, materials, GPU, input, and dependency checks"
+    state verified
+    result pass
+    method observation
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    command "cargo test -p liminalkit --no-default-features --features win32-host,native,gpu,accessibility --test win32_host_parity -- --ignored --test-threads=1 --nocapture"
+    summary """
+        Ran on Windows 11 Pro 10.0.26300 with rustc 1.99.1. On winit-free win32-host: App<S> rendered and exited cleanly from draw; NativeControls passed 39/39 checks in native_selftest; NativeMaterials passed 22/22 checks in native_materials --selftest; GpuPresenter presented opaque and transparent (WS_EX_NOREDIRECTIONBITMAP + DirectComposition see_through=true) frames; Windows UI Automation discovered, invoked, and closed single and two-window targets; live Win32 smoke tests passed printable/navigation/dead-key/surrogate/wheel/file-drop/IME/theme/replacement and normal+maximized fullscreen restoration. All five native Windows cargo tree graphs omitted winit and accesskit_winit; panes.exe release binary shrank from 1,598,976 to 1,236,480 bytes (-22.7%).
+        """
+    author "dk"
+}
+
+record pixelkit.evidence.win32-touch-injection-no-device/1 : evidence {
+    title "InjectTouchInput fails with ERROR_FILE_NOT_FOUND on Windows 11 26300 without a touch device"
+    state verified
+    result inconclusive
+    method observation
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    command "cargo test -p liminalkit-windowing --features win32-host,accessibility -- --ignored --exact win32::touch::tests::injected_contact_reaches_win32_without_a_duplicate_mouse_press --nocapture"
+    summary """
+        On Windows 11 Pro 10.0.26300, InitializeTouchInjection succeeded and the test window was exposed on the active desktop (WindowFromPoint matched), but InjectTouchInput failed at phase 0 with os error 2 (ERROR_FILE_NOT_FOUND) even with TOUCH_MASK_CONTACTAREA | TOUCH_MASK_ORIENTATION | TOUCH_MASK_PRESSURE and rcContact populated. Unit tests for per-contact cancellation, ID reuse, and pressure normalization pass.
+        """
+    author "dk"
 }
 
 record pixelkit.evidence.windowing-live/1 : evidence {

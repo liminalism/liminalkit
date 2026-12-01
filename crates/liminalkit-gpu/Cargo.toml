@@ -17,8 +17,7 @@ liminalkit-shell = { workspace = true }
 # The instance layout and the shader text: the std-only core.
 liminalkit-effects = { workspace = true }
 # The softbuffer fallback and the factory types.
-liminalkit-windowing = { workspace = true }
-winit = { workspace = true }
+liminalkit-windowing = { workspace = true, features = ["software-presenter"] }
 # No WebGPU/WebGL: this crate presents to desktop windows.
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "dx12", "metal", "vulkan", "gles"] }
 # The painted buffer's words as bytes, without unsafe code here.
@@ -27,6 +26,8 @@ bytemuck = "1"
 pollster = "1"
 
 [dev-dependencies]
+winit = { workspace = true }
+
 # The CPU reference a GPU frame is held to (`EffectFrame::composite`).
 liminalkit-effects = { workspace = true, features = ["raster"] }
 # Validates the WGSL without a GPU: the same naga wgpu 30 compiles it with.
@@ -37,9 +38,14 @@ liminalkit-game = { workspace = true }
 liminalkit-text = { workspace = true }
 liminalkit-test-fonts = { workspace = true }
 
+[features]
+default = ["winit-host"]
+winit-host = ["liminalkit-windowing/winit-host"]
+
 [[example]]
 # Opens a hidden window: needs a desktop session, so it is not run in CI.
 name = "surface_probe"
+required-features = ["winit-host"]
 
 [lints]
 workspace = true

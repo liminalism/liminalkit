@@ -208,7 +208,7 @@ impl PixelApp for Demo {
 }
 
 fn main() {
-    let mut floats = Windows::new();
+    let mut floats = Windows::new().with_exterior_resize();
     floats.open(
         "inspector",
         "drag me by the title bar\nresize me by any edge".to_owned(),
@@ -226,9 +226,17 @@ fn main() {
         cursor: CursorShape::Default,
         quit: false,
     };
+    #[cfg(all(windows, feature = "win32-host"))]
+    let run_app = if std::env::args().any(|arg| arg == "--win32") {
+        liminalkit::windowing::win32::run_app
+    } else {
+        run_app
+    };
     run_app(
         demo,
-        WindowConfig::new("liminalkit panes", 900.0, 600.0).min_size(480.0, 320.0),
+        WindowConfig::new("liminalkit panes", 900.0, 600.0)
+            .min_size(480.0, 320.0)
+            .corner_resize(),
     )
     .expect("run");
 }

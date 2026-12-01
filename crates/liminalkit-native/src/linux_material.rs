@@ -81,10 +81,8 @@
 
 use liminalkit_raster::Rect;
 use liminalkit_shell::SystemAppearance;
-use winit::raw_window_handle::{
-    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
-};
-use winit::window::Window;
+use liminalkit_windowing::WindowHandles;
+use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
 use crate::material::{FrameStyle, MaterialSupport, NativeMaterial, Region};
 
@@ -204,7 +202,7 @@ enum Blur {
 }
 
 impl Blur {
-    fn connect(window: &Window) -> Result<Blur, String> {
+    fn connect(window: &dyn WindowHandles) -> Result<Blur, String> {
         let display = window
             .display_handle()
             .map_err(|error| error.to_string())?
@@ -253,7 +251,7 @@ impl Blur {
 impl Backend {
     /// Connect to `window`: its compositor's blur, and the portal. Either
     /// is enough; with neither there is nothing to do.
-    pub(crate) fn attach(window: &Window) -> Result<Backend, String> {
+    pub(crate) fn attach(window: &dyn WindowHandles) -> Result<Backend, String> {
         let blur = Blur::connect(window);
         #[cfg(feature = "portal")]
         let portal = portal::Portal::connect();

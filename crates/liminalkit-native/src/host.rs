@@ -8,11 +8,13 @@ use std::time::Duration;
 
 use liminalkit_raster::WindowBuffer;
 use liminalkit_shell::{KeyInput, Modifiers, MouseButton, Scale, TouchEvent};
+#[cfg(feature = "winit-host")]
+use liminalkit_windowing::host::WinitWindow;
+use liminalkit_windowing::WindowHandles;
 use liminalkit_windowing::{
     CursorShape, FrameInfo, GesturePhase, ImeCursorArea, ImeEvent, KeyEvent, PixelApp, ScrollEvent,
     ScrollSettings, Waker, WheelSample, WindowRequest,
 };
-use winit::window::Window;
 
 use crate::NativeControls;
 
@@ -59,8 +61,13 @@ impl<A: PixelApp> PixelApp for NativeHost<A> {
         let _ = (commands, events_read);
     }
 
-    fn on_native_window(&mut self, window: &Window) {
+    #[cfg(feature = "winit-host")]
+    fn on_native_window(&mut self, window: &WinitWindow) {
         self.app.on_native_window(window);
+    }
+
+    fn on_window_attached(&mut self, window: &dyn WindowHandles) {
+        self.app.on_window_attached(window);
         // Without system materials the application draws its own; that is
         // the ordinary case on most systems and not worth reporting.
         let _ = self.controls.shared.materials.attach(window);

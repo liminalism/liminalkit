@@ -28,7 +28,10 @@ accesskit = { version = "0.25", optional = true }
 liminalkit-test-fonts = { workspace = true }
 
 [features]
-default = []
+default = ["winit-host"]
+winit-host = ["liminalkit-windowing/winit-host", "liminalkit-native?/winit-host", "liminalkit-gpu?/winit-host"]
+# Opt-in native Windows runner under liminalkit::windowing::win32.
+win32-host = ["liminalkit-windowing/win32-host"]
 # Expose drawn controls to assistive technology through AccessKit.
 accessibility = ["liminalkit-ui/accessibility", "liminalkit-windowing/accessibility", "liminalkit-native?/accessibility", "dep:accesskit"]
 # The Linux DRM/KMS and evdev host, as `liminalkit::kms`.

@@ -14,6 +14,7 @@ pub mod gesture;
 pub mod input;
 pub mod platform;
 pub mod present;
+pub mod resize;
 pub mod scale;
 pub mod scroll;
 /// Experimental, behavior and hardware untested.

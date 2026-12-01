@@ -432,6 +432,58 @@ record pixelkit.work.native-materials/1 : work {
     author "dk"
 }
 
+record pixelkit.work.native-windowing/1 : work {
+    title "Prototype four-side sizing and qualify a native Windows host"
+    state proposed
+    scope [ path "crates/liminalkit-windowing/**" ]
+    intent """
+        Deliver the native windowing roadmap in docs/native-windowing, starting with the shared TemplarOS resize rule and an independent utility for eligible third-party Windows applications before switching any host default.
+        """
+    note """
+        Implemented and verified on Windows 11 Pro 10.0.26300 (96 DPI, rustc 1.99.1):
+        - Shared TemplarOS resize geometry (including anchored min-size clamping) and full Page 2 fixtures in liminalkit-shell and liminalkit-windowing.
+        - Standalone liminalkit-desktop-resize utility with hotkey perimeter, interior, and Ctrl+Shift --hold pointer modes; verified 8/8 half-sides with 0 px anchor drift, z-order occlusion, Escape restore, focus retention, min-size clamp, and mid-drag closure against a separate-process Win32 fixture, Notepad, File Explorer, and Microsoft Edge.
+        - Opt-in winit-free Win32 host behind `--no-default-features --features win32-host` passing App<S>, NativeControls (39/39 checks), NativeMaterials (22/22 checks), GpuPresenter (opaque + see-through WS_EX_NOREDIRECTIONBITMAP), single- and two-window Windows UI Automation, printable/navigation/dead-key/surrogate/wheel/file-drop/IME/theme/replacement/normal+maximized fullscreen tests, paired forward/reverse resize_probe sweeps, and zero-winit consumer dependency graphs (-22.7% panes.exe release binary size).
+        Remaining default-switch gates before changing Windows default from winit-host: human Narrator session, live CJK IME composition typing, physical touchscreen hardware (InjectTouchInput returned ERROR_FILE_NOT_FOUND without a virtual touch HID driver on this machine), mixed-DPI multi-monitor / sleep-resume hardware checks, and one opt-in release cycle.
+        """
+    trace [
+        "Foreign windows require a separate opt-in desktop utility. Testing that path early answers the main product question before paying for platform input and accessibility parity.",
+        "Shared corner selection lives in the shell so a desktop utility can reuse it without importing winit. The panes demo opts in to both current-host paths.",
+        "The standalone Win32 overlay uses the shell geometry and an armed foreground target, so early compatibility trials can proceed independently of the desktop host migration.",
+        "The application contract and wake callback now live outside the winit event loop, giving the Win32 pump the same callbacks and owned presenter target.",
+        "The opt-in Win32 loop paints from WM_PAINT even during the system sizing loop. A real HWND smoke test covers hit codes, presentation, wake and teardown.",
+        "The facade keeps winit by default, while explicit Win32 builds select the same entry points and isolate the compatibility adapter from native accessibility callbacks.",
+        "The Win32 pump owns each window separately, so the producer can wake the service when no HWND remains and reopen after the last close.",
+        "UI Automation can reenter WM_GETOBJECT. Adapter mutation finishes before the provider reply or queued notifications call Windows, and cross-thread actions wake the UI pump.",
+        "Native input queues preserve wheel units and path order, while IMM32 captures composition text before the native context changes and maps caret offsets to UTF-8.",
+        "The native pointer path preserves coalesced contact history and suppresses promoted touch mouse messages, while delivering cancellation through the existing application contact API.",
+        "The native host saves Win32 placement for fullscreen restoration and applies application cursors only over the client, preserving Windows control of frame cursors.",
+        "Paired resize probes record client and presented dimensions as well as latency, because missed sizes and multi-second gaps can disappear from percentiles of successful submissions.",
+        "Shared ResizeCorner::resize_rect keeps press-rect anchor math out of platform backends so shell, floating windows, and desktop utility cannot drift on minimum clamping.",
+        "Hold-mode desktop resize stays inside the target visible inner band and inserts directly above the target in z-order so overlapping windows stay clickable.",
+        "Win32 poll_requests must run after render as well as before so App exit, title, and single-drain replacement requests act immediately without waiting for another paint.",
+        "Printable Win32 key releases use ToUnicodeEx with flag 0x4 so on_key_event gains release parity without disturbing TranslateMessage dead-key state.",
+        "Maximized-to-fullscreen restoration clears WS_MAXIMIZE before SetWindowPlacement so Windows recalculates the work-area frame instead of keeping monitor-sized bounds.",
+        "Multi-window UIA, NativeControls, NativeMaterials, and GpuPresenter pass on winit-free win32-host; InjectTouchInput returned ERROR_FILE_NOT_FOUND on this non-touch desktop."
+    ]
+    acceptance {
+        check native-host {
+            statement """
+                A native Windows consumer passes the documented parity matrix and resolves without winit, with a verified compatibility fallback.
+                """
+            method observation
+        }
+        check resize {
+            statement """
+                Both halves of all four sides resize the expected corner on an owned window and on ordinary external applications, with focus and cancellation verified.
+                """
+            method observation
+            verified_by [ @pixelkit.evidence.desktop-resize-compatibility/1 ]
+        }
+    }
+    author "dk"
+}
+
 record pixelkit.work.performance-comparison/1 : work {
     title "Reproducible performance comparison against egui and Freya on the same screen"
     state proposed

@@ -541,11 +541,11 @@ fn main() {
     // the system's backdrop, through what is left clear.
     #[cfg(feature = "gpu")]
     if args.iter().any(|arg| arg == "--gpu") {
-        let presenter = liminalkit::gpu::presenter_or_software();
-        liminalkit::windowing::run_app_with_presenter(
+        let presenter = liminalkit::gpu::surface_presenter_or_software();
+        liminalkit::windowing::run_app_with_surface_presenter(
             app,
             config.transparent(true),
-            Some(presenter),
+            presenter,
         )
         .expect("run");
         return;

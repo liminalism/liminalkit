@@ -1,6 +1,20 @@
 akr 0.1
 project pixelkit
 
+record pixelkit.observation.desktop-resize-windows-compat/1 : observation {
+    title "Four-side external resizing works cleanly on Notepad, File Explorer, Edge, and a Win32 fixture on Windows 11 26300"
+    state verified
+    statement """
+        On Windows 11 Pro 10.0.26300 at 96 DPI, liminalkit-desktop-resize resized all 8 half-sides with 0 px opposite-corner drift and clean restoration on a separate-process Win32 fixture, Notepad 11.2609.11.0 (invisible DWM border 5,5,5 px; min clamp 332x202), File Explorer 10.0.26100.10068 (7,7,7 px; 161x243), and Microsoft Edge 158.0.4370.45 (7,7,7 px; 516x90). Preserving the offset between GetWindowRect and DWMWA_EXTENDED_FRAME_BOUNDS prevented any first-drag jump. Hold-mode overlay insertion via GW_HWNDPREV stayed strictly beneath overlapping windows without stealing focus. Mixed-DPI, multi-monitor seams, snapped targets, and elevated/fullscreen transitions remain untested on matching setups.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    method observation
+    watches [ "crates/liminalkit-desktop-resize/**", "crates/liminalkit-shell/src/resize.rs" ]
+    confidence high
+    verified_by [ @pixelkit.evidence.desktop-resize-compatibility/1 ]
+    author "dk"
+}
+
 record pixelkit.observation.recorded-backdrop-margin-differs-from-painting/1 : observation {
     title "A recorded backdrop differs from painting in order at its edge when painted ground ends beside it"
     state verified
@@ -15,6 +29,27 @@ record pixelkit.observation.recorded-backdrop-margin-differs-from-painting/1 : o
         "crates/liminalkit-effects/src/paint.rs"
     ]
     confidence medium
+    author "dk"
+}
+
+record pixelkit.observation.win32-consumer-graphs-omit-winit/1 : observation {
+    title "Native Win32 facade graphs omit winit and accesskit_winit and cut panes.exe size by 22.7%"
+    state verified
+    statement """
+        Measured with cargo tree --locked -p liminalkit --target x86_64-pc-windows-msvc -e normal,build on rustc 1.99.1. Default winit-host resolves 40 unique crates (145 with native,gpu,accessibility). With --no-default-features --features win32-host, unique crates drop to 31 (CPU only), 34 (+native), 128 (+gpu), 58 (+accessibility), and 135 (+native,gpu,accessibility), with zero winit and zero accesskit_winit in every native configuration; liminalkit-desktop-resize resolves 18 crates with no winit, softbuffer, or winsafe. Release panes.exe drops from 1,598,976 bytes to 1,236,480 bytes (-362,496 bytes, -22.7%). Duplicate binding audit shows liminalkit-windowing and softbuffer 0.4.8 sharing windows-sys 0.61.2 while arboard 3.6.1 in liminalkit-shell keeps windows-sys 0.59.0; accesskit_windows 0.35.0, gpu-allocator 0.28.0, and wgpu-hal 30.0.2 share a single windows 0.62.2.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    method command
+    watches [
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/liminalkit/Cargo.toml",
+        "crates/liminalkit-windowing/Cargo.toml",
+        "crates/liminalkit-native/Cargo.toml",
+        "crates/liminalkit-gpu/Cargo.toml"
+    ]
+    confidence high
+    verified_by [ @pixelkit.evidence.win32-host-parity-and-graphs/1 ]
     author "dk"
 }
 

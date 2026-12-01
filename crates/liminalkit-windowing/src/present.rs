@@ -1,19 +1,19 @@
 //! Native software presenter. The generic presenter trait stays window-system free.
+use crate::SurfaceTarget;
 use liminalkit_raster::WindowBuffer;
 use liminalkit_shell::{PresentError, Presenter, PresenterBackend};
 use softbuffer::{Context, Surface};
 use std::num::NonZeroU32;
-use std::sync::Arc;
-use winit::window::Window;
 
 /// softbuffer: a CPU buffer handed to the window system, no GPU involved.
 pub struct SoftbufferPresenter {
-    surface: Surface<Arc<Window>, Arc<Window>>,
+    surface: Surface<SurfaceTarget, SurfaceTarget>,
     size: (u32, u32),
 }
 
 impl SoftbufferPresenter {
-    pub fn new(window: Arc<Window>) -> Result<SoftbufferPresenter, PresentError> {
+    pub fn new(window: impl Into<SurfaceTarget>) -> Result<SoftbufferPresenter, PresentError> {
+        let window = window.into();
         let context =
             Context::new(window.clone()).map_err(|e| PresentError::Backend(e.to_string()))?;
         let surface =

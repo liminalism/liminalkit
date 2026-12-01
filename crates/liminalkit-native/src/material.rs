@@ -47,7 +47,7 @@ use std::cell::RefCell;
 use liminalkit_effects::geom::Argb;
 use liminalkit_raster::Rect;
 use liminalkit_shell::SystemAppearance;
-use winit::window::Window;
+use liminalkit_windowing::WindowHandles;
 
 pub use liminalkit_effects::material::NativeMaterial;
 
@@ -139,7 +139,7 @@ pub(crate) struct State {
 impl State {
     /// The window exists: connect to the system. Failing is not an error to
     /// the application; it draws its own materials.
-    pub(crate) fn attach(&self, window: &Window) -> Result<(), String> {
+    pub(crate) fn attach(&self, window: &dyn WindowHandles) -> Result<(), String> {
         let backend = os::Backend::attach(window)?;
         *self.backend.borrow_mut() = Some(backend);
         Ok(())

@@ -1306,6 +1306,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "liminalkit-desktop-resize"
+version = "0.6.5"
+dependencies = [
+ "liminalkit-raster",
+ "liminalkit-shell",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "liminalkit-effects"
 version = "0.6.5"
 dependencies = [
@@ -1374,10 +1383,10 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "raw-window-handle",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-plasma",
- "winit",
  "winsafe",
  "x11rb",
  "zbus",
@@ -1438,11 +1447,24 @@ name = "liminalkit-windowing"
 version = "0.6.5"
 dependencies = [
  "accesskit",
- "accesskit_winit",
+ "accesskit_windows",
  "liminalkit-effects",
  "liminalkit-raster",
  "liminalkit-shell",
+ "liminalkit-test-fonts",
+ "liminalkit-text",
+ "liminalkit-winit-compat",
+ "raw-window-handle",
  "softbuffer",
+ "windows",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "liminalkit-winit-compat"
+version = "0.6.5"
+dependencies = [
+ "accesskit_winit",
  "winit",
 ]
 

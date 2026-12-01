@@ -7,6 +7,8 @@ members = [
     "crates/liminalkit-shell",
     "crates/liminalkit-ui",
     "crates/liminalkit-windowing",
+    "crates/liminalkit-winit-compat",
+    "crates/liminalkit-desktop-resize",
     "crates/liminalkit-kms",
     "crates/liminalkit-native",
     "crates/liminalkit-game",
@@ -28,11 +30,11 @@ liminalkit-text = { version = "0.6.5", path = "crates/liminalkit-text" }
 liminalkit-effects = { version = "0.6.5", path = "crates/liminalkit-effects", default-features = false }
 liminalkit-shell = { version = "0.6.5", path = "crates/liminalkit-shell" }
 liminalkit-ui = { version = "0.6.5", path = "crates/liminalkit-ui" }
-liminalkit-windowing = { version = "0.6.5", path = "crates/liminalkit-windowing" }
+liminalkit-windowing = { version = "0.6.5", path = "crates/liminalkit-windowing", default-features = false }
 liminalkit-kms = { version = "0.6.5", path = "crates/liminalkit-kms" }
-liminalkit-native = { version = "0.6.5", path = "crates/liminalkit-native" }
+liminalkit-native = { version = "0.6.5", path = "crates/liminalkit-native", default-features = false }
 liminalkit-game = { version = "0.6.5", path = "crates/liminalkit-game" }
-liminalkit-gpu = { version = "0.6.5", path = "crates/liminalkit-gpu" }
+liminalkit-gpu = { version = "0.6.5", path = "crates/liminalkit-gpu", default-features = false }
 # Dev-dependency only, and deliberately without a version: cargo drops a
 # path-only dev-dependency when it publishes, so the fonts never ship.
 liminalkit-test-fonts = { path = "crates/liminalkit-test-fonts" }

@@ -2,7 +2,7 @@
 //! and nothing is drawn by the system, so the application draws its own.
 
 use liminalkit_shell::SystemAppearance;
-use winit::window::Window;
+use liminalkit_windowing::WindowHandles;
 
 use crate::material::{FrameStyle, MaterialSupport, NativeMaterial, Region};
 
@@ -11,7 +11,7 @@ pub(crate) struct Backend;
 
 impl Backend {
     /// Connect to `window`.
-    pub(crate) fn attach(_window: &Window) -> Result<Backend, String> {
+    pub(crate) fn attach(_window: &dyn WindowHandles) -> Result<Backend, String> {
         Err("system materials are not implemented on this platform".to_owned())
     }
 

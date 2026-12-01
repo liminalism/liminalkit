@@ -150,6 +150,7 @@
 use liminalkit_effects::geom::Argb;
 use liminalkit_raster::Rect;
 use liminalkit_shell::SystemAppearance;
+use liminalkit_windowing::WindowHandles;
 use objc2::rc::Retained;
 use objc2::runtime::AnyClass;
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -161,8 +162,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSOperatingSystemVersion, NSProcessInfo, NSString};
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::Window;
+use raw_window_handle::RawWindowHandle;
 
 use crate::material::{FrameStyle, MaterialSupport, NativeMaterial, Region};
 
@@ -268,7 +268,7 @@ struct GlassGroup {
 impl Backend {
     /// Connect to `window`. Nothing is added to it until a backdrop or a
     /// region is asked for.
-    pub(crate) fn attach(window: &Window) -> Result<Backend, String> {
+    pub(crate) fn attach(window: &dyn WindowHandles) -> Result<Backend, String> {
         let mtm = MainThreadMarker::new()
             .ok_or("system materials must be attached on the main thread")?;
         let handle = window.window_handle().map_err(|error| error.to_string())?;

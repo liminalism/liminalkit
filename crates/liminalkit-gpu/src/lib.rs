@@ -27,17 +27,18 @@
 //! # Use
 //!
 //! ```no_run
-//! # use liminalkit_windowing::{run_app_with_presenter, PixelApp, WindowConfig};
+//! # use liminalkit_windowing::{PixelApp, SurfacePresenterFactory, WindowConfig};
 //! # fn run(app: impl PixelApp + 'static) -> Result<(), Box<dyn std::error::Error>> {
 //! let config = WindowConfig::new("glass", 800.0, 600.0).transparent(true);
-//! run_app_with_presenter(app, config, Some(liminalkit_gpu::presenter_or_software()))
+//! let presenter: SurfacePresenterFactory = liminalkit_gpu::surface_presenter_or_software();
+//! # let _ = (app, config, presenter);
+//! # Ok(())
 //! # }
 //! ```
 //!
-//! [`presenter`] fails the run when there is no GPU to present with;
-//! [`presenter_or_software`] falls back to softbuffer instead, and says so
-//! on standard error. [`GpuPresenter::factory`] is the same for
-//! `run_windows_with_presenter`, called once per window.
+//! Pass the factory to `run_app_with_surface_presenter`. It falls back to
+//! softbuffer if GPU setup fails and logs the reason to standard error.
+//! [`GpuPresenter::surface_factory`] is called once per window.
 //!
 //! # Correctness
 //!
@@ -69,28 +70,43 @@ pub use renderer::{EffectRenderer, TARGET_FORMAT};
 /// [`EffectRenderer`] with a device of its own.
 pub use wgpu;
 
-use std::sync::Arc;
-
 use liminalkit_shell::{PresentError, Presenter};
-use liminalkit_windowing::{MultiPresenterFactory, PresenterFactory, SoftbufferPresenter};
-use winit::window::Window;
+#[cfg(feature = "winit-host")]
+use liminalkit_windowing::{MultiPresenterFactory, PresenterFactory};
+use liminalkit_windowing::{
+    MultiSurfacePresenterFactory, SoftbufferPresenter, SurfacePresenterFactory, SurfaceTarget,
+};
 
 impl GpuPresenter {
     /// A factory for `run_windows_with_presenter`: a GPU presenter with
     /// `options` for every window, failing where there is none.
+    #[cfg(feature = "winit-host")]
     pub fn factory(options: GpuOptions) -> MultiPresenterFactory {
         Box::new(move |window| boxed(GpuPresenter::with_options(window, options)))
     }
 
     /// [`GpuPresenter::factory`], falling back to softbuffer for a window
     /// the GPU cannot present to.
+    #[cfg(feature = "winit-host")]
     pub fn factory_or_software(options: GpuOptions) -> MultiPresenterFactory {
-        Box::new(move |window| or_software(window, options))
+        Box::new(move |window| or_software(window.into(), options))
+    }
+
+    /// Make a GPU presenter per window, with an optional software fallback.
+    pub fn surface_factory(options: GpuOptions, fallback: bool) -> MultiSurfacePresenterFactory {
+        Box::new(move |window| {
+            if fallback {
+                or_software(window, options)
+            } else {
+                boxed(GpuPresenter::with_options(window, options))
+            }
+        })
     }
 }
 
 /// A factory for `run_app_with_presenter`: a GPU presenter with the default
 /// [`GpuOptions`]. The run fails if there is no GPU to present with.
+#[cfg(feature = "winit-host")]
 pub fn presenter() -> PresenterFactory {
     Box::new(|window| boxed(GpuPresenter::new(window)))
 }
@@ -99,7 +115,13 @@ pub fn presenter() -> PresenterFactory {
 /// can present to the window or the device cannot run the shaders. The
 /// reason is written to standard error, since the window has no other
 /// place to say it yet.
+#[cfg(feature = "winit-host")]
 pub fn presenter_or_software() -> PresenterFactory {
+    Box::new(|window| or_software(window.into(), GpuOptions::default()))
+}
+
+/// A backend-neutral GPU presenter with softbuffer fallback.
+pub fn surface_presenter_or_software() -> SurfacePresenterFactory {
     Box::new(|window| or_software(window, GpuOptions::default()))
 }
 
@@ -143,7 +165,7 @@ fn boxed(
 }
 
 fn or_software(
-    window: Arc<Window>,
+    window: SurfaceTarget,
     options: GpuOptions,
 ) -> Result<Box<dyn Presenter>, PresentError> {
     match GpuPresenter::with_options(window.clone(), options) {

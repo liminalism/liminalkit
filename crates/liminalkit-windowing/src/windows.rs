@@ -13,12 +13,13 @@
 //! through [`Input::take_click`] and leaves content presses for the content.
 //!
 //! These are windows *within* an OS window. For several OS windows sharing
-//! one event loop, see [`run_windows`](crate::run_windows).
+//! one event loop, use the desktop host's `run_windows` runner.
 
 use liminalkit_raster::Rect;
 use liminalkit_shell::{Input, Scale};
 
 use crate::host::CursorShape;
+use crate::resize::ResizeCorner;
 
 /// Identifies one floating window. Stable until the window is closed; never
 /// reused.
@@ -131,6 +132,7 @@ pub struct Windows<T> {
     next_id: u32,
     drag: Option<WinDrag>,
     closed: Vec<WindowId>,
+    exterior_resize: bool,
 }
 
 impl<T> Windows<T> {
@@ -141,7 +143,33 @@ impl<T> Windows<T> {
             next_id: 0,
             drag: None,
             closed: Vec::new(),
+            exterior_resize: false,
         }
+    }
+
+    /// Enable diagonal resizing from the full exterior band. The width is
+    /// the scaled `WindowMetrics::grip`. Existing interior controls still work.
+    pub fn with_exterior_resize(mut self) -> Self {
+        self.exterior_resize = true;
+        self
+    }
+
+    fn hit(&self, x: i32, y: i32, metrics: &WindowMetrics) -> Option<(usize, Zone)> {
+        self.order.iter().enumerate().rev().find_map(|(i, win)| {
+            if win.rect.contains(x, y) {
+                return Some((i, zone_at(win.rect, x, y, metrics)));
+            }
+            if !self.exterior_resize {
+                return None;
+            }
+            let zone = match ResizeCorner::exterior(win.rect, x, y, metrics.grip)? {
+                ResizeCorner::NorthWest => Zone::NorthWest,
+                ResizeCorner::NorthEast => Zone::NorthEast,
+                ResizeCorner::SouthWest => Zone::SouthWest,
+                ResizeCorner::SouthEast => Zone::SouthEast,
+            };
+            Some((i, zone))
+        })
     }
 
     /// Whether any window is open.
@@ -298,11 +326,7 @@ impl<T> Windows<T> {
         let Some((press_x, press_y)) = input.press_position() else {
             return;
         };
-        let Some(index) = self
-            .order
-            .iter()
-            .rposition(|win| win.rect.contains(press_x, press_y))
-        else {
+        let Some((index, zone)) = self.hit(press_x, press_y, &metrics) else {
             return;
         };
         // Raise first: the press lands on the topmost window, whatever it
@@ -311,10 +335,7 @@ impl<T> Windows<T> {
         let id = win.id;
         self.order.push(win);
         let rect = self.order.last().expect("just pushed").rect;
-        // The press is inside this rect, so the claim below always succeeds;
-        // it is written as a claim rather than assumed so a press on content
-        // demonstrably survives for the content.
-        match zone_at(rect, press_x, press_y, &metrics) {
+        match zone {
             Zone::Content => {}
             Zone::Close => {
                 if input.take_click(rect) {
@@ -331,7 +352,7 @@ impl<T> Windows<T> {
                 }
             }
             zone => {
-                if input.take_click(rect) {
+                if input.take_click(Rect::new(press_x, press_y, 1, 1)) {
                     let (anchor_x, anchor_y) = zone_anchor(rect, zone, press_x, press_y);
                     self.drag = Some(WinDrag::Resize {
                         id,
@@ -369,11 +390,8 @@ impl<T> Windows<T> {
         let Some((cursor_x, cursor_y)) = input.cursor() else {
             return CursorShape::Default;
         };
-        self.order
-            .iter()
-            .rev()
-            .find(|win| win.rect.contains(cursor_x, cursor_y))
-            .map(|win| zone_at(win.rect, cursor_x, cursor_y, &metrics).cursor())
+        self.hit(cursor_x, cursor_y, &metrics)
+            .map(|(_, zone)| zone.cursor())
             .unwrap_or(CursorShape::Default)
     }
 }
@@ -710,6 +728,57 @@ mod tests {
                 "press at ({press_x}, {press_y})"
             );
         }
+    }
+
+    #[test]
+    fn exterior_drag_keeps_its_corner_when_crossing_the_midpoint() {
+        let mut windows = Windows::new().with_exterior_resize();
+        let id = windows.open("win", (), RECT);
+        let mut input = Input::new();
+        press(&mut input, 98.0, 174.0);
+        assert_eq!(
+            windows.hover_cursor(&input, metrics()),
+            CursorShape::ResizeDiagonalTlBr
+        );
+        windows.update(&mut input, BOUNDS, metrics());
+        assert!(!input.take_click(BOUNDS));
+        input.end_frame();
+        input.cursor_moved(78.0, 184.0);
+        windows.update(&mut input, BOUNDS, metrics());
+        assert_eq!(windows.rect(id), Some(Rect::new(80, 110, 220, 140)));
+    }
+
+    #[test]
+    fn exterior_corner_beside_close_button_still_resizes_and_overlapping_content_wins() {
+        // Exterior corner right outside the close button grabs NorthEast,
+        // while pressing inside the close button closes.
+        let mut windows = Windows::new().with_exterior_resize();
+        let back = windows.open("back", (), RECT);
+        let mut input = Input::new();
+        press(&mut input, 302.0, 98.0);
+        assert_eq!(
+            windows.hover_cursor(&input, metrics()),
+            CursorShape::ResizeDiagonalTrBl
+        );
+        windows.update(&mut input, BOUNDS, metrics());
+        assert_eq!(windows.take_closed(), None);
+        input.end_frame();
+        input.cursor_moved(322.0, 88.0);
+        windows.update(&mut input, BOUNDS, metrics());
+        assert_eq!(windows.rect(back), Some(Rect::new(100, 90, 220, 160)));
+
+        // An overlapping front window's content hides the back window's
+        // exterior band so it cannot steal clicks through the front window.
+        let mut windows = Windows::new().with_exterior_resize();
+        let back = windows.open("back", (), Rect::new(200, 100, 200, 150));
+        let front = windows.open("front", (), Rect::new(50, 90, 155, 160));
+        let mut input = Input::new();
+        // (196, 140) is inside front's content AND inside back's left exterior band.
+        press(&mut input, 196.0, 140.0);
+        windows.update(&mut input, BOUNDS, metrics());
+        assert_eq!(windows.focused(), Some(front));
+        assert_eq!(windows.rect(back), Some(Rect::new(200, 100, 200, 150)));
+        assert!(input.take_click(Rect::new(50, 90, 155, 160)));
     }
 
     #[test]
