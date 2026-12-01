@@ -706,7 +706,7 @@ record pixelkit.work.text-shaping-fallback/1 : work {
 
 record pixelkit.work.text-spacing/1 : work {
     title "Letter and line spacing for final text presentation: tracking by size and case, optical margins, letterspacing, adaptive leading, and a verified typesetting reference"
-    state proposed
+    state completed
     scope [
         path "crates/liminalkit-text/**",
         path "crates/liminalkit-ui/src/typeset.rs",
@@ -780,7 +780,7 @@ record pixelkit.work.touchscreen/1 : work {
 
 record pixelkit.work.typeset-module/1 : work {
     title "Typesetting: glyph-level layout apart from rendering, layered caches, text paints, a GPU glyph atlas and typography roles"
-    state proposed
+    state completed
     scope [
         path "crates/liminalkit-effects/**",
         path "crates/liminalkit-gpu/**",
