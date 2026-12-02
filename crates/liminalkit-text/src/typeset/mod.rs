@@ -63,6 +63,7 @@ mod metrics;
 mod optimal;
 mod paint;
 pub(crate) mod paragraph;
+mod rich;
 
 pub use copy::{
     decimal_split, is_capitals, leading, leading_for, optical_tracking, polish, space,
@@ -77,9 +78,10 @@ pub use margin::protrusion;
 pub use metrics::TextMetrics;
 pub use paint::{FillMode, PaintPass, TextFill, TextOutline, TextPaint, TextShadow};
 pub use paragraph::{break_lines, BreakMode, BreakOpportunity, DefaultSegmenter, Segmenter};
+pub use rich::{RichGlyph, RichLayout, RichLine, TextSpan, HYPHEN_CLUSTER};
 
 use crate::cache::Align;
-use crate::font::{FontSet, TextStyle};
+use crate::font::{FaceId, FontSet, FontSetRef, TextStyle};
 use crate::rendering::TextRendering;
 use crate::text::{self, ShapedText};
 use glyphs::GlyphCache;
@@ -87,6 +89,7 @@ use liminalkit_raster::gamma::{self, CoverageCurve};
 use liminalkit_raster::{Painter, Rect};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// A style as a cache key: face, size to a tenth of a pixel and tracking to
 /// a thousandth of an em in one word, features in the other.
@@ -195,7 +198,7 @@ pub struct PlacedMask<'a> {
 
 /// Shaping, layout and glyph coverage, cached in layers.
 pub struct Typesetter {
-    fonts: &'static FontSet,
+    fonts: FontSetRef,
     limits: TypesetLimits,
     rendering: TextRendering,
     segmenter: Box<dyn Segmenter>,
@@ -226,7 +229,19 @@ impl Typesetter {
         Typesetter::with_limits(fonts, TypesetLimits::default())
     }
 
+    pub fn from_shared(fonts: Arc<FontSet>) -> Typesetter {
+        Typesetter::from_shared_with_limits(fonts, TypesetLimits::default())
+    }
+
     pub fn with_limits(fonts: &'static FontSet, limits: TypesetLimits) -> Typesetter {
+        Typesetter::new_inner(FontSetRef::Static(fonts), limits)
+    }
+
+    pub fn from_shared_with_limits(fonts: Arc<FontSet>, limits: TypesetLimits) -> Typesetter {
+        Typesetter::new_inner(FontSetRef::Shared(fonts), limits)
+    }
+
+    pub(crate) fn new_inner(fonts: FontSetRef, limits: TypesetLimits) -> Typesetter {
         Typesetter {
             fonts,
             limits,
@@ -251,8 +266,8 @@ impl Typesetter {
         self
     }
 
-    pub fn fonts(&self) -> &'static FontSet {
-        self.fonts
+    pub fn fonts(&self) -> &FontSet {
+        &self.fonts
     }
 
     pub fn rendering(&self) -> TextRendering {
@@ -295,7 +310,7 @@ impl Typesetter {
         if let Some(shaped) = self.shaped.get(&key).and_then(|bucket| bucket.get(text)) {
             return shaped.clone();
         }
-        let shaped = Rc::new(text::shape(self.fonts, style, text));
+        let shaped = Rc::new(text::shape(&self.fonts, style, text));
         self.shapings += 1;
         if self.shaped_count >= self.limits.shaped.max(1) {
             self.evictions += 1;
@@ -327,7 +342,7 @@ impl Typesetter {
             return layout.clone();
         }
         let layout = Rc::new(TextLayout::build(
-            self.fonts,
+            &self.fonts,
             style,
             text,
             options,
@@ -536,7 +551,7 @@ impl Typesetter {
                 &self.rendering,
                 variant,
             );
-            let mask = self.glyphs.mask(self.fonts, key, size);
+            let mask = self.glyphs.mask(&self.fonts, key, size);
             if mask.is_empty() {
                 continue;
             }
@@ -552,7 +567,95 @@ impl Typesetter {
     /// One glyph's mask, rasterized on first use: for a caller that wants
     /// to look at coverage itself. `size_px` is the size `key` was made for.
     pub fn mask(&mut self, key: GlyphKey, size_px: f32) -> &GlyphMask {
-        self.glyphs.mask(self.fonts, key, size_px)
+        self.glyphs.mask(&self.fonts, key, size_px)
+    }
+
+    /// Lay out multi-span rich text using this typesetter's fonts and segmenter.
+    pub fn layout_spans(
+        &self,
+        text: &str,
+        spans: &[TextSpan],
+        options: &LayoutOptions,
+    ) -> RichLayout {
+        RichLayout::build(&self.fonts, text, spans, options, self.segmenter.as_ref())
+    }
+
+    /// Draw a single positioned glyph with the typesetter's cached mask,
+    /// hinting, stem darkening, and optional coverage curve.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_glyph(
+        &mut self,
+        painter: &mut Painter<'_>,
+        face: FaceId,
+        glyph: u16,
+        size_px: f32,
+        x: f32,
+        baseline_y: i32,
+        rise_units: f32,
+        rgb: u32,
+        curve: Option<&CoverageCurve>,
+    ) {
+        let (whole_x, phase) = glyphs::quantise(x);
+        let key = GlyphKey::new(
+            face,
+            glyph,
+            size_px,
+            phase,
+            rise_units,
+            &self.rendering,
+            MaskVariant::Plain,
+        );
+        let mask = self.glyphs.mask(&self.fonts, key, size_px);
+        if mask.is_empty() {
+            return;
+        }
+        let placed = PlacedMask {
+            key,
+            mask,
+            x: whole_x + mask.left,
+            y: baseline_y + mask.top,
+        };
+        blend_solid(painter, &placed, rgb, curve);
+    }
+
+    /// Draw a [`RichLayout`] at `origin`, picking each glyph's ink color from
+    /// its [`RichGlyph::tag`].
+    pub fn draw_rich(
+        &mut self,
+        painter: &mut Painter<'_>,
+        layout: &RichLayout,
+        origin: [f32; 2],
+        mut color_for_tag: impl FnMut(u32) -> u32,
+        ground: Option<u32>,
+    ) {
+        if layout.glyphs.is_empty() {
+            return;
+        }
+        let top = origin[1].round();
+        let span = [
+            origin[0],
+            top,
+            origin[0] + layout.measure.max(layout.width),
+            top + layout.height,
+        ];
+        let area = Typesetter::paint_area(span);
+        let background = self.background_over(painter, area, ground);
+        let top_i = top as i32;
+        for glyph in &layout.glyphs {
+            let rgb = color_for_tag(glyph.tag);
+            let curve = self.curve_against(rgb, background);
+            self.draw_glyph(
+                painter,
+                glyph.face,
+                glyph.glyph,
+                glyph.size,
+                origin[0] + glyph.x,
+                top_i + glyph.baseline as i32,
+                glyph.rise,
+                rgb,
+                curve.as_ref(),
+            );
+        }
     }
 
     /// The box a paint's gradient spans and its curve is chosen over: the

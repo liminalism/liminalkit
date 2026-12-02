@@ -12,6 +12,7 @@
 //! from restaurant-pos; see `ATTRIBUTION.md`.
 
 pub mod cache;
+pub mod cff;
 pub mod font;
 pub mod layout;
 mod optical;
@@ -21,13 +22,13 @@ pub mod text;
 pub mod typeset;
 
 pub use cache::{Align, TextCache};
-pub use font::{Face, FaceId, FontSet, TextStyle};
+pub use font::{Face, FaceId, FaceRef, FontSet, FontSetRef, TextStyle};
 pub use rendering::{Hinting, TextRendering};
 pub use text::{
     line_height, render, render_shaped, render_shaped_with, render_with, shape, shape_face,
     shape_face_with, wrap, RenderedText, ShapedText,
 };
 pub use typeset::{
-    BreakMode, Feature, FontFeatures, LayoutOptions, TextFill, TextLayout, TextMetrics,
-    TextOutline, TextPaint, TextShadow, Typesetter,
+    BreakMode, Feature, FontFeatures, LayoutOptions, RichGlyph, RichLayout, RichLine, TextFill,
+    TextLayout, TextMetrics, TextOutline, TextPaint, TextShadow, TextSpan, Typesetter,
 };

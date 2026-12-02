@@ -5,7 +5,7 @@
 //! kernel, and let the caller blend that into a pixel buffer (or threshold it
 //! for a 1-bit printer — the receipt path this was written for).
 
-use crate::font::{self, Face, FaceId, FontSet, TextStyle};
+use crate::font::{self, Face, FaceId, FaceRef, FontSet, TextStyle};
 use crate::layout::ShapedGlyph;
 use crate::rendering::{embolden_horizontally, TextRendering, VerticalGrid};
 use liminalkit_raster::kernel::{CoverageBitmap, FillRule, RasterKernel};
@@ -17,7 +17,7 @@ use crate::typeset::FontFeatures;
 /// A stretch of text drawn by one face.
 #[derive(Debug)]
 pub struct TextRun {
-    pub face: &'static Face,
+    pub face: FaceRef,
     /// The same face as an id in the [`FontSet`] it was shaped against.
     pub id: FaceId,
     pub glyphs: Vec<ShapedGlyph>,
@@ -131,7 +131,7 @@ fn shape_span(
     runs: &mut Vec<TextRun>,
 ) {
     // (face, id, start, end) in logical order.
-    let mut pieces: Vec<(&'static Face, FaceId, usize, usize)> = Vec::new();
+    let mut pieces: Vec<(FaceRef, FaceId, usize, usize)> = Vec::new();
     for (offset, character) in text[range.clone()].char_indices() {
         // A direction control draws nothing and must not split or start a
         // run; the face's shaper skips it when it falls inside one.
@@ -139,10 +139,10 @@ fn shape_span(
             continue;
         }
         let offset = range.start + offset;
-        let (face, id) = set.face_for(face_id, character);
+        let (face, id) = set.face_ref_for(face_id, character);
         let end = offset + character.len_utf8();
         match pieces.last_mut() {
-            Some((run_face, _, _, run_end)) if std::ptr::eq(*run_face, face) => *run_end = end,
+            Some((_, run_id, _, run_end)) if *run_id == id => *run_end = end,
             _ => pieces.push((face, id, offset, end)),
         }
     }
@@ -385,7 +385,7 @@ pub fn render_shaped_with(
         .iter()
         .map(|run| match rendering.hinting {
             crate::Hinting::None => None,
-            crate::Hinting::Vertical => VerticalGrid::new(run.face, run.scale(size_px)),
+            crate::Hinting::Vertical => VerticalGrid::new(&run.face, run.scale(size_px)),
         })
         .collect();
 
@@ -454,7 +454,7 @@ pub fn render_shaped_with(
                 darkening,
             };
             let outlined = glyph_polylines(
-                run.face,
+                &run.face,
                 glyph.glyph,
                 &placement,
                 &mut points,
@@ -779,7 +779,7 @@ mod tests {
     fn a_thai_string_is_one_run() {
         let shaped = shape("ผัดกะเพรา");
         assert_eq!(shaped.runs.len(), 1);
-        assert!(std::ptr::eq(shaped.runs[0].face, thai()));
+        assert!(std::ptr::eq(&*shaped.runs[0].face, thai()));
     }
 
     #[test]
@@ -787,8 +787,8 @@ mod tests {
         // ฿ is Thai-block; the digits are not. This is the ordinary case.
         let shaped = shape("฿1,240.50");
         assert_eq!(shaped.runs.len(), 2);
-        assert!(std::ptr::eq(shaped.runs[0].face, thai()));
-        assert!(std::ptr::eq(shaped.runs[1].face, latin()));
+        assert!(std::ptr::eq(&*shaped.runs[0].face, thai()));
+        assert!(std::ptr::eq(&*shaped.runs[1].face, latin()));
         assert_eq!(shaped.runs[0].glyphs.len(), 1);
         assert_eq!(shaped.runs[1].glyphs.len(), 8);
     }

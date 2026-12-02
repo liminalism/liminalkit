@@ -14,6 +14,67 @@
 //! counter is worse than a missing glyph.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::cff::CffFont;
+
+/// Borrowed or reference-counted font bytes, allowing a parsed table to point
+/// into either an embedded `&'static [u8]` slice or a runtime-loaded `Arc<[u8]>`.
+#[derive(Clone)]
+pub enum Bytes<'a> {
+    Borrowed(&'a [u8]),
+    Shared {
+        data: Arc<[u8]>,
+        start: usize,
+        end: usize,
+    },
+}
+
+impl<'a> Bytes<'a> {
+    pub fn borrowed(data: &'a [u8]) -> Bytes<'a> {
+        Bytes::Borrowed(data)
+    }
+
+    pub fn shared(data: Arc<[u8]>) -> Bytes<'static> {
+        let end = data.len();
+        Bytes::Shared {
+            data,
+            start: 0,
+            end,
+        }
+    }
+
+    pub fn as_slice(&self) -> &[u8] {
+        match self {
+            Bytes::Borrowed(slice) => slice,
+            Bytes::Shared { data, start, end } => &data[*start..*end],
+        }
+    }
+
+    pub fn subslice(&self, offset: usize, length: usize) -> Option<Bytes<'a>> {
+        let slice = self.as_slice();
+        let end = offset.checked_add(length)?;
+        if end > slice.len() {
+            return None;
+        }
+        Some(match self {
+            Bytes::Borrowed(raw) => Bytes::Borrowed(&raw[offset..end]),
+            Bytes::Shared { data, start, .. } => Bytes::Shared {
+                data: Arc::clone(data),
+                start: *start + offset,
+                end: *start + end,
+            },
+        })
+    }
+}
+
+impl std::fmt::Debug for Bytes<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Bytes")
+            .field(&self.as_slice().len())
+            .finish()
+    }
+}
 
 /// A big-endian cursor that never reads out of bounds.
 #[derive(Debug, Clone, Copy)]
@@ -83,17 +144,42 @@ impl<'a> Reader<'a> {
 /// A parsed font file: the table directory plus the bytes it points into.
 #[derive(Debug, Clone)]
 pub struct Sfnt<'a> {
-    data: &'a [u8],
+    data: Bytes<'a>,
     tables: HashMap<[u8; 4], (usize, usize)>,
 }
 
 impl<'a> Sfnt<'a> {
     pub fn parse(data: &'a [u8]) -> Option<Sfnt<'a>> {
-        let mut reader = Reader::new(data);
-        let version = reader.u32()?;
-        // 0x00010000 is TrueType outlines; 'true' is the old Apple tag. `OTTO`
-        // means CFF outlines, which this parser deliberately does not handle.
-        if version != 0x0001_0000 && version != 0x7472_7565 {
+        Self::parse_bytes(Bytes::borrowed(data))
+    }
+
+    pub fn parse_owned(data: Arc<[u8]>) -> Option<Sfnt<'static>> {
+        Sfnt::parse_bytes(Bytes::shared(data))
+    }
+
+    fn parse_bytes(data: Bytes<'a>) -> Option<Sfnt<'a>> {
+        let raw = data.as_slice();
+        let mut reader = Reader::new(raw);
+        let mut version = reader.u32()?;
+        // 'ttcf' is a TrueType / OpenType collection: open its first face.
+        // Table offsets inside a collection are measured from the start of the
+        // file, so seeking `reader` to face 0's directory is all that is needed.
+        if version == 0x7474_6366 {
+            reader.skip(4); // majorVersion, minorVersion
+            let num_fonts = reader.u32()?;
+            if num_fonts == 0 {
+                return None;
+            }
+            let face_offset = reader.u32()? as usize;
+            if face_offset >= raw.len() {
+                return None;
+            }
+            reader.seek(face_offset);
+            version = reader.u32()?;
+        }
+        // 0x00010000 is TrueType outlines; 'true' is the old Apple tag;
+        // 'OTTO' is OpenType with CFF outlines.
+        if version != 0x0001_0000 && version != 0x7472_7565 && version != 0x4F54_544F {
             return None;
         }
         let table_count = reader.u16()?;
@@ -105,19 +191,24 @@ impl<'a> Sfnt<'a> {
             let _checksum = reader.u32()?;
             let offset = reader.u32()? as usize;
             let length = reader.u32()? as usize;
-            if offset <= data.len() {
+            if offset <= raw.len() {
                 // A length running past the file is clamped rather than
                 // rejected: some shippers pad or truncate the last table, and
                 // the readers below are bounds-checked anyway.
-                tables.insert(tag, (offset, length.min(data.len() - offset)));
+                tables.insert(tag, (offset, length.min(raw.len() - offset)));
             }
         }
         Some(Sfnt { data, tables })
     }
 
-    pub fn table(&self, tag: &[u8; 4]) -> Option<&'a [u8]> {
+    pub fn table(&self, tag: &[u8; 4]) -> Option<&[u8]> {
         let &(offset, length) = self.tables.get(tag)?;
-        self.data.get(offset..offset + length)
+        self.data.as_slice().get(offset..offset + length)
+    }
+
+    pub fn table_bytes(&self, tag: &[u8; 4]) -> Option<Bytes<'a>> {
+        let &(offset, length) = self.tables.get(tag)?;
+        self.data.subslice(offset, length)
     }
 
     pub fn has_table(&self, tag: &[u8; 4]) -> bool {
@@ -456,11 +547,11 @@ impl Outline {
     }
 }
 
-/// The `glyf`/`loca` pair: glyph outlines by index.
+/// Glyph outlines by index: TrueType (`glyf`/`loca`) or OpenType (`CFF `).
 #[derive(Debug, Clone)]
-pub struct GlyphSource<'a> {
-    glyf: &'a [u8],
-    offsets: Vec<u32>,
+pub enum GlyphSource<'a> {
+    TrueType { glyf: Bytes<'a>, offsets: Vec<u32> },
+    Cff(CffFont<'a>),
 }
 
 /// How deep a composite glyph may nest before it is treated as malformed.
@@ -470,118 +561,133 @@ const MAX_COMPOSITE_DEPTH: usize = 8;
 
 impl<'a> GlyphSource<'a> {
     pub fn parse(sfnt: &Sfnt<'a>, metrics: &FontMetrics) -> Option<GlyphSource<'a>> {
-        let glyf = sfnt.table(b"glyf")?;
-        let loca = sfnt.table(b"loca")?;
-        let count = usize::from(metrics.glyph_count) + 1;
-        let mut reader = Reader::new(loca);
-        let mut offsets = Vec::with_capacity(count);
-        for _ in 0..count {
-            let offset = if metrics.long_loca {
-                reader.u32()?
-            } else {
-                // Short format stores halves, so a 16-bit value reaches 128 KB.
-                u32::from(reader.u16()?) * 2
-            };
-            offsets.push(offset);
+        if let (Some(glyf), Some(loca)) = (sfnt.table_bytes(b"glyf"), sfnt.table(b"loca")) {
+            let count = usize::from(metrics.glyph_count) + 1;
+            let mut reader = Reader::new(loca);
+            let mut offsets = Vec::with_capacity(count);
+            for _ in 0..count {
+                let offset = if metrics.long_loca {
+                    reader.u32()?
+                } else {
+                    // Short format stores halves, so a 16-bit value reaches 128 KB.
+                    u32::from(reader.u16()?) * 2
+                };
+                offsets.push(offset);
+            }
+            return Some(GlyphSource::TrueType { glyf, offsets });
         }
-        Some(GlyphSource { glyf, offsets })
+        if let Some(cff_bytes) = sfnt.table_bytes(b"CFF ") {
+            let cff = CffFont::parse(cff_bytes, metrics.units_per_em)?;
+            return Some(GlyphSource::Cff(cff));
+        }
+        None
     }
 
     /// The outline of one glyph, in design units. An empty outline (a space)
     /// is `Some` with no contours, not `None`; `None` means the glyph index is
     /// out of range or the data is malformed.
     pub fn outline(&self, glyph: u16) -> Option<Outline> {
-        self.outline_at_depth(glyph, 0)
+        match self {
+            GlyphSource::TrueType { glyf, offsets } => {
+                outline_ttf(glyf.as_slice(), offsets, glyph, 0)
+            }
+            GlyphSource::Cff(cff) => cff.outline(glyph),
+        }
     }
+}
 
-    fn outline_at_depth(&self, glyph: u16, depth: usize) -> Option<Outline> {
-        if depth > MAX_COMPOSITE_DEPTH {
-            return None;
-        }
-        let index = usize::from(glyph);
-        let start = *self.offsets.get(index)? as usize;
-        let end = *self.offsets.get(index + 1)? as usize;
-        if end <= start {
-            // Zero length is a legitimately empty glyph, such as a space.
-            return Some(Outline::default());
-        }
-        let data = self.glyf.get(start..end)?;
-        let mut reader = Reader::new(data);
-        let contour_count = reader.i16()?;
-        reader.skip(8); // xMin, yMin, xMax, yMax
+fn outline_ttf(glyf: &[u8], offsets: &[u32], glyph: u16, depth: usize) -> Option<Outline> {
+    if depth > MAX_COMPOSITE_DEPTH {
+        return None;
+    }
+    let index = usize::from(glyph);
+    let start = *offsets.get(index)? as usize;
+    let end = *offsets.get(index + 1)? as usize;
+    if end <= start {
+        // Zero length is a legitimately empty glyph, such as a space.
+        return Some(Outline::default());
+    }
+    let data = glyf.get(start..end)?;
+    let mut reader = Reader::new(data);
+    let contour_count = reader.i16()?;
+    reader.skip(8); // xMin, yMin, xMax, yMax
 
-        if contour_count >= 0 {
-            parse_simple_glyph(&mut reader, contour_count as usize)
+    if contour_count >= 0 {
+        parse_simple_glyph(&mut reader, contour_count as usize)
+    } else {
+        parse_composite_glyph(glyf, offsets, &mut reader, depth)
+    }
+}
+
+fn parse_composite_glyph(
+    glyf: &[u8],
+    offsets: &[u32],
+    reader: &mut Reader<'_>,
+    depth: usize,
+) -> Option<Outline> {
+    const ARGS_ARE_WORDS: u16 = 0x0001;
+    const ARGS_ARE_XY: u16 = 0x0002;
+    const HAVE_SCALE: u16 = 0x0008;
+    const MORE_COMPONENTS: u16 = 0x0020;
+    const HAVE_XY_SCALE: u16 = 0x0040;
+    const HAVE_TWO_BY_TWO: u16 = 0x0080;
+
+    let mut combined = Outline::default();
+    loop {
+        let flags = reader.u16()?;
+        let component = reader.u16()?;
+
+        let (dx, dy) = if flags & ARGS_ARE_WORDS != 0 {
+            (f32::from(reader.i16()?), f32::from(reader.i16()?))
         } else {
-            self.parse_composite_glyph(&mut reader, depth)
-        }
-    }
+            (f32::from(reader.u8()? as i8), f32::from(reader.u8()? as i8))
+        };
+        // Point-matched components (args as point indices rather than
+        // offsets) are vanishingly rare and not used by these faces; the
+        // offset is taken as zero rather than guessed at.
+        let (dx, dy) = if flags & ARGS_ARE_XY != 0 {
+            (dx, dy)
+        } else {
+            (0.0, 0.0)
+        };
 
-    fn parse_composite_glyph(&self, reader: &mut Reader<'_>, depth: usize) -> Option<Outline> {
-        const ARGS_ARE_WORDS: u16 = 0x0001;
-        const ARGS_ARE_XY: u16 = 0x0002;
-        const HAVE_SCALE: u16 = 0x0008;
-        const MORE_COMPONENTS: u16 = 0x0020;
-        const HAVE_XY_SCALE: u16 = 0x0040;
-        const HAVE_TWO_BY_TWO: u16 = 0x0080;
+        let [a, b, c, d] = if flags & HAVE_TWO_BY_TWO != 0 {
+            [
+                reader.f2dot14()?,
+                reader.f2dot14()?,
+                reader.f2dot14()?,
+                reader.f2dot14()?,
+            ]
+        } else if flags & HAVE_XY_SCALE != 0 {
+            let (x, y) = (reader.f2dot14()?, reader.f2dot14()?);
+            [x, 0.0, 0.0, y]
+        } else if flags & HAVE_SCALE != 0 {
+            let scale = reader.f2dot14()?;
+            [scale, 0.0, 0.0, scale]
+        } else {
+            [1.0, 0.0, 0.0, 1.0]
+        };
 
-        let mut combined = Outline::default();
-        loop {
-            let flags = reader.u16()?;
-            let component = reader.u16()?;
-
-            let (dx, dy) = if flags & ARGS_ARE_WORDS != 0 {
-                (f32::from(reader.i16()?), f32::from(reader.i16()?))
-            } else {
-                (f32::from(reader.u8()? as i8), f32::from(reader.u8()? as i8))
-            };
-            // Point-matched components (args as point indices rather than
-            // offsets) are vanishingly rare and not used by these faces; the
-            // offset is taken as zero rather than guessed at.
-            let (dx, dy) = if flags & ARGS_ARE_XY != 0 {
-                (dx, dy)
-            } else {
-                (0.0, 0.0)
-            };
-
-            let [a, b, c, d] = if flags & HAVE_TWO_BY_TWO != 0 {
-                [
-                    reader.f2dot14()?,
-                    reader.f2dot14()?,
-                    reader.f2dot14()?,
-                    reader.f2dot14()?,
-                ]
-            } else if flags & HAVE_XY_SCALE != 0 {
-                let (x, y) = (reader.f2dot14()?, reader.f2dot14()?);
-                [x, 0.0, 0.0, y]
-            } else if flags & HAVE_SCALE != 0 {
-                let scale = reader.f2dot14()?;
-                [scale, 0.0, 0.0, scale]
-            } else {
-                [1.0, 0.0, 0.0, 1.0]
-            };
-
-            if let Some(part) = self.outline_at_depth(component, depth + 1) {
-                for contour in part.contours {
-                    combined.contours.push(
-                        contour
-                            .into_iter()
-                            .map(|point| CurvePoint {
-                                x: a * point.x + c * point.y + dx,
-                                y: b * point.x + d * point.y + dy,
-                                on_curve: point.on_curve,
-                            })
-                            .collect(),
-                    );
-                }
-            }
-
-            if flags & MORE_COMPONENTS == 0 {
-                break;
+        if let Some(part) = outline_ttf(glyf, offsets, component, depth + 1) {
+            for contour in part.contours {
+                combined.contours.push(
+                    contour
+                        .into_iter()
+                        .map(|point| CurvePoint {
+                            x: a * point.x + c * point.y + dx,
+                            y: b * point.x + d * point.y + dy,
+                            on_curve: point.on_curve,
+                        })
+                        .collect(),
+                );
             }
         }
-        Some(combined)
+
+        if flags & MORE_COMPONENTS == 0 {
+            break;
+        }
     }
+    Some(combined)
 }
 
 fn parse_simple_glyph(reader: &mut Reader<'_>, contour_count: usize) -> Option<Outline> {
@@ -713,8 +819,10 @@ mod tests {
     fn a_non_sfnt_file_is_refused_rather_than_misread() {
         assert!(Sfnt::parse(b"not a font at all").is_none());
         assert!(Sfnt::parse(&[]).is_none());
-        // `OTTO` is a real font, but with CFF outlines this parser cannot read.
-        assert!(Sfnt::parse(b"OTTO\0\0\0\0\0\0\0\0").is_none());
+        // `OTTO` is accepted as an SFNT header, but a header with no tables
+        // carries no font metrics or outlines.
+        let empty_otto = Sfnt::parse(b"OTTO\0\0\0\0\0\0\0\0").expect("OTTO header parses");
+        assert!(FontMetrics::parse(&empty_otto).is_none());
     }
 
     #[test]

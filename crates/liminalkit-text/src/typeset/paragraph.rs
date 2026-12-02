@@ -276,7 +276,7 @@ pub(crate) fn break_text(
 
 /// A line feed ends the line; whatever box the face has for it must not
 /// count toward the width.
-fn zero_line_feeds(text: &str, clusters: &mut [(usize, f32)]) {
+pub(crate) fn zero_line_feeds(text: &str, clusters: &mut [(usize, f32)]) {
     for (offset, advance) in clusters {
         if text[*offset..].starts_with(['\n', '\r']) {
             *advance = 0.0;
@@ -287,7 +287,7 @@ fn zero_line_feeds(text: &str, clusters: &mut [(usize, f32)]) {
 /// Balanced: the narrowest width that still needs no more lines than
 /// `greedy` has. The line count is monotone in the width, so a bisection
 /// finds it; fourteen steps bring a 4000 px measure to a quarter of a pixel.
-fn balance(
+pub(crate) fn balance(
     text: &str,
     clusters: &[(usize, f32)],
     opportunities: &[BreakOpportunity],
@@ -317,7 +317,7 @@ fn balance(
 /// The paragraph broken for least total cost: each stretch between forced
 /// breaks on its own. `None` if any stretch cannot be fitted without
 /// breaking inside a word, which only filling does.
-fn optimal_lines(
+pub(crate) fn optimal_lines(
     text: &str,
     clusters: &[(usize, f32)],
     opportunities: &[BreakOpportunity],
@@ -378,7 +378,7 @@ fn splits_a_syllable(text: &str, at: usize) -> bool {
 /// Greedy filling over prepared clusters and opportunities. A paragraph's
 /// first line (the text's, and each after a forced break) is `indent`
 /// narrower.
-fn fill(
+pub(crate) fn fill(
     text: &str,
     clusters: &[(usize, f32)],
     opportunities: &[BreakOpportunity],

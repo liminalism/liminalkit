@@ -2,9 +2,10 @@ akr-lock 0.1
 project pixelkit
 
 build {
-    tool "akr 0.8.1"
+    tool "akr 0.8.2"
     grammar "0.1"
     vocabulary "0.3"
+    commit git:2ae1bc6f9e016c9f036957ed9a3802701b185c6c
     source_graph "sha256:8ae72d888a07dcc6112caf4bf1fb710ef61e2c86c3291be59fdcec7d7b01f402"
 }
 

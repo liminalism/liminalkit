@@ -26,7 +26,7 @@
 //!
 //! Anything else is skipped rather than mis-applied.
 
-use crate::sfnt::Reader;
+use crate::sfnt::{Bytes, Reader};
 
 /// A glyph in the buffer being shaped. Positions are in font design units;
 /// scaling to pixels happens once, at the end.
@@ -74,14 +74,18 @@ const USE_MARK_FILTERING_SET: u16 = 0x0010;
 /// and a mark-to-mark attachment would have no way to find the mark below it.
 #[derive(Debug, Clone)]
 pub struct Gdef<'a> {
-    data: &'a [u8],
+    data: Bytes<'a>,
     glyph_class_def: Option<usize>,
     mark_glyph_sets: Option<usize>,
 }
 
 impl<'a> Gdef<'a> {
     pub fn parse(data: &'a [u8]) -> Option<Gdef<'a>> {
-        let mut reader = Reader::new(data);
+        Self::parse_bytes(Bytes::borrowed(data))
+    }
+
+    pub fn parse_bytes(data: Bytes<'a>) -> Option<Gdef<'a>> {
+        let mut reader = Reader::new(data.as_slice());
         let version = reader.u32()?;
         let glyph_class_def = reader.u16()? as usize;
         let _attach_list = reader.u16()?;
@@ -108,7 +112,7 @@ impl<'a> Gdef<'a> {
     /// as a mark would move it.
     pub fn empty() -> Gdef<'static> {
         Gdef {
-            data: &[],
+            data: Bytes::borrowed(&[]),
             glyph_class_def: None,
             mark_glyph_sets: None,
         }
@@ -116,7 +120,7 @@ impl<'a> Gdef<'a> {
 
     pub fn class_of(&self, glyph: u16) -> u16 {
         match self.glyph_class_def {
-            Some(offset) => class_of(self.data, offset, glyph),
+            Some(offset) => class_of(self.data.as_slice(), offset, glyph),
             None => 0,
         }
     }
@@ -132,7 +136,8 @@ impl<'a> Gdef<'a> {
         let Some(sets) = self.mark_glyph_sets else {
             return true;
         };
-        let reader = Reader::new(self.data);
+        let raw = self.data.as_slice();
+        let reader = Reader::new(raw);
         let Some(count) = reader.u16_at(sets + 2) else {
             return true;
         };
@@ -140,38 +145,58 @@ impl<'a> Gdef<'a> {
             return true;
         }
         let slot = sets + 4 + usize::from(set) * 4;
-        let Some(bytes) = self.data.get(slot..slot + 4) else {
+        let Some(bytes) = raw.get(slot..slot + 4) else {
             return true;
         };
         let offset = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
-        coverage_index(self.data, sets + offset, glyph).is_some()
+        coverage_index(raw, sets + offset, glyph).is_some()
     }
 }
 
 // --- Common structures -----------------------------------------------------
 
 /// Position of a glyph within a coverage table, or `None` if absent.
+///
+/// Both OpenType coverage formats are sorted in ascending glyph-ID order, so
+/// binary search finds the entry in O(log n) — critical for desktop fonts
+/// whose kerning and mark tables cover thousands of glyphs.
 fn coverage_index(data: &[u8], offset: usize, glyph: u16) -> Option<u16> {
     let reader = Reader::new(data);
     match reader.u16_at(offset)? {
         1 => {
-            let count = reader.u16_at(offset + 2)?;
-            // Sorted, so this could be a binary search; coverage tables in a
-            // 140-glyph face are short enough that it would not pay.
-            (0..count)
-                .find(|&index| reader.u16_at(offset + 4 + usize::from(index) * 2) == Some(glyph))
+            let count = usize::from(reader.u16_at(offset + 2)?);
+            let mut lo = 0usize;
+            let mut hi = count;
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let value = reader.u16_at(offset + 4 + mid * 2)?;
+                match value.cmp(&glyph) {
+                    std::cmp::Ordering::Less => lo = mid + 1,
+                    std::cmp::Ordering::Greater => hi = mid,
+                    std::cmp::Ordering::Equal => return Some(mid as u16),
+                }
+            }
+            None
         }
         2 => {
-            let count = reader.u16_at(offset + 2)?;
-            (0..count).find_map(|index| {
-                let record = offset + 4 + usize::from(index) * 6;
+            let count = usize::from(reader.u16_at(offset + 2)?);
+            let mut lo = 0usize;
+            let mut hi = count;
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let record = offset + 4 + mid * 6;
                 let start = reader.u16_at(record)?;
                 let end = reader.u16_at(record + 2)?;
-                let first = reader.u16_at(record + 4)?;
-                (start..=end)
-                    .contains(&glyph)
-                    .then(|| first + (glyph - start))
-            })
+                if glyph < start {
+                    hi = mid;
+                } else if glyph > end {
+                    lo = mid + 1;
+                } else {
+                    let first = reader.u16_at(record + 4)?;
+                    return Some(first + (glyph - start));
+                }
+            }
+            None
         }
         _ => None,
     }
@@ -199,8 +224,11 @@ fn class_of(data: &[u8], offset: usize, glyph: u16) -> u16 {
             let Some(count) = reader.u16_at(offset + 2) else {
                 return 0;
             };
-            for index in 0..count {
-                let record = offset + 4 + usize::from(index) * 6;
+            let mut lo = 0usize;
+            let mut hi = usize::from(count);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let record = offset + 4 + mid * 6;
                 let (Some(start), Some(end), Some(class)) = (
                     reader.u16_at(record),
                     reader.u16_at(record + 2),
@@ -208,7 +236,11 @@ fn class_of(data: &[u8], offset: usize, glyph: u16) -> u16 {
                 ) else {
                     return 0;
                 };
-                if (start..=end).contains(&glyph) {
+                if glyph < start {
+                    hi = mid;
+                } else if glyph > end {
+                    lo = mid + 1;
+                } else {
                     return class;
                 }
             }
@@ -327,7 +359,7 @@ fn extension_target(data: &[u8], subtable: usize) -> Option<(u16, usize)> {
 /// A parsed GSUB or GPOS table: its lookups, and which features use them.
 #[derive(Debug, Clone)]
 pub struct LayoutTable<'a> {
-    data: &'a [u8],
+    data: Bytes<'a>,
     lookups: Vec<Lookup>,
     features: Vec<([u8; 4], Vec<u16>)>,
 }
@@ -336,14 +368,22 @@ impl<'a> LayoutTable<'a> {
     /// A GSUB table, with its extension lookups (type 7) resolved to the
     /// lookups they wrap.
     pub fn parse_gsub(data: &'a [u8]) -> Option<LayoutTable<'a>> {
-        let mut table = LayoutTable::parse(data)?;
+        Self::parse_gsub_bytes(Bytes::borrowed(data))
+    }
+
+    pub fn parse_gsub_bytes(data: Bytes<'a>) -> Option<LayoutTable<'a>> {
+        let mut table = LayoutTable::parse_bytes(data)?;
         table.unwrap_extensions(GSUB_EXTENSION);
         Some(table)
     }
 
     /// A GPOS table, with its extension lookups (type 9) resolved.
     pub fn parse_gpos(data: &'a [u8]) -> Option<LayoutTable<'a>> {
-        let mut table = LayoutTable::parse(data)?;
+        Self::parse_gpos_bytes(Bytes::borrowed(data))
+    }
+
+    pub fn parse_gpos_bytes(data: Bytes<'a>) -> Option<LayoutTable<'a>> {
+        let mut table = LayoutTable::parse_bytes(data)?;
         table.unwrap_extensions(GPOS_EXTENSION);
         Some(table)
     }
@@ -356,7 +396,7 @@ impl<'a> LayoutTable<'a> {
     /// feature silently goes missing. A malformed extension keeps its
     /// extension type, which nothing applies.
     fn unwrap_extensions(&mut self, extension: u16) {
-        let data = self.data;
+        let data = self.data.as_slice();
         for lookup in &mut self.lookups {
             if lookup.kind != extension {
                 continue;
@@ -389,7 +429,12 @@ impl<'a> LayoutTable<'a> {
     /// reads its tables with [`parse_gsub`](Self::parse_gsub) and
     /// [`parse_gpos`](Self::parse_gpos).
     pub fn parse(data: &'a [u8]) -> Option<LayoutTable<'a>> {
-        let reader = Reader::new(data);
+        Self::parse_bytes(Bytes::borrowed(data))
+    }
+
+    pub fn parse_bytes(data: Bytes<'a>) -> Option<LayoutTable<'a>> {
+        let raw = data.as_slice();
+        let reader = Reader::new(raw);
         let _version = reader.u16_at(0)?;
         let feature_list = usize::from(reader.u16_at(6)?);
         let lookup_list = usize::from(reader.u16_at(8)?);
@@ -399,7 +444,7 @@ impl<'a> LayoutTable<'a> {
         let mut features = Vec::with_capacity(usize::from(feature_count));
         for index in 0..feature_count {
             let record = feature_list + 2 + usize::from(index) * 6;
-            let tag = data.get(record..record + 4)?;
+            let tag = raw.get(record..record + 4)?;
             let tag = [tag[0], tag[1], tag[2], tag[3]];
             let feature = feature_list + usize::from(reader.u16_at(record + 4)?);
             let lookup_count = reader.u16_at(feature + 2)?;
@@ -542,15 +587,16 @@ fn apply_substitution_at(
     if lookup.skips(glyphs[position].glyph, gdef) {
         return 0;
     }
+    let data = table.data.as_slice();
     for &subtable in &lookup.subtables {
         let consumed = match lookup.kind {
-            1 => apply_single(table.data, subtable, glyphs, position),
-            2 => apply_multiple(table.data, subtable, glyphs, position),
+            1 => apply_single(data, subtable, glyphs, position),
+            2 => apply_multiple(data, subtable, glyphs, position),
             // Alternate substitution picks a numbered variant. With no user
             // choice to express, the first alternate is the right one — that
             // is what `aalt` offers as its default.
-            3 => apply_alternate(table.data, subtable, glyphs, position),
-            4 => apply_ligature(table.data, subtable, lookup, gdef, glyphs, position),
+            3 => apply_alternate(data, subtable, glyphs, position),
+            4 => apply_ligature(data, subtable, lookup, gdef, glyphs, position),
             6 => apply_chain_context(table, gdef, subtable, lookup_index, glyphs, position),
             _ => 0,
         };
@@ -807,11 +853,12 @@ fn apply_chain_context(
     glyphs: &mut Vec<ShapedGlyph>,
     position: usize,
 ) -> usize {
-    let Some(matched) = chain_match(table.data, subtable, glyphs, position) else {
+    let data = table.data.as_slice();
+    let Some(matched) = chain_match(data, subtable, glyphs, position) else {
         return 0;
     };
     // Run the nested lookups.
-    for (sequence_index, nested) in matched.records(table.data) {
+    for (sequence_index, nested) in matched.records(data) {
         // A lookup that invoked itself would not terminate.
         let target = position + sequence_index;
         if nested == lookup_index || target >= glyphs.len() {
@@ -931,11 +978,12 @@ fn position_at(
     if lookup.skips(glyphs[position].glyph, gdef) {
         return false;
     }
+    let data = table.data.as_slice();
     lookup.subtables.iter().any(|&subtable| match lookup.kind {
-        1 => apply_single_adjustment(table.data, subtable, glyphs, position),
+        1 => apply_single_adjustment(data, subtable, glyphs, position),
         2 => apply_pair(table, gdef, lookup, subtable, glyphs, position),
         4 => apply_mark_to_base(table, gdef, lookup, subtable, glyphs, position),
-        5 => apply_mark_to_ligature(table.data, gdef, subtable, glyphs, position).is_some(),
+        5 => apply_mark_to_ligature(data, gdef, subtable, glyphs, position).is_some(),
         6 => apply_mark_to_mark(table, gdef, lookup, subtable, glyphs, position),
         8 => apply_chain_position(table, gdef, subtable, lookup_index, glyphs, position),
         _ => false,
@@ -989,10 +1037,11 @@ fn apply_chain_position(
     glyphs: &mut [ShapedGlyph],
     position: usize,
 ) -> bool {
-    let Some(matched) = chain_match(table.data, subtable, glyphs, position) else {
+    let data = table.data.as_slice();
+    let Some(matched) = chain_match(data, subtable, glyphs, position) else {
         return false;
     };
-    for (sequence_index, nested) in matched.records(table.data) {
+    for (sequence_index, nested) in matched.records(data) {
         // A lookup that invoked itself would not terminate.
         let target = position + sequence_index;
         if nested == lookup_index || target >= glyphs.len() {
@@ -1015,7 +1064,7 @@ fn apply_pair(
     glyphs: &mut [ShapedGlyph],
     position: usize,
 ) -> bool {
-    let data = table.data;
+    let data = table.data.as_slice();
     let reader = Reader::new(data);
     let Some(second) = table.next_visible(glyphs, lookup, gdef, position + 1) else {
         return false;
@@ -1051,14 +1100,23 @@ fn apply_pair(
                 return false;
             };
             let record_size = 2 + size1 + size2;
-            for pair in 0..pair_count {
-                let record = set + 2 + usize::from(pair) * record_size;
-                if reader.u16_at(record) != Some(second_glyph) {
-                    continue;
+            let mut lo = 0usize;
+            let mut hi = usize::from(pair_count);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                let record = set + 2 + mid * record_size;
+                let Some(found) = reader.u16_at(record) else {
+                    return false;
+                };
+                match found.cmp(&second_glyph) {
+                    std::cmp::Ordering::Less => lo = mid + 1,
+                    std::cmp::Ordering::Greater => hi = mid,
+                    std::cmp::Ordering::Equal => {
+                        value_record(data, record + 2, format1).apply(&mut glyphs[position]);
+                        value_record(data, record + 2 + size1, format2).apply(&mut glyphs[second]);
+                        return true;
+                    }
                 }
-                value_record(data, record + 2, format1).apply(&mut glyphs[position]);
-                value_record(data, record + 2 + size1, format2).apply(&mut glyphs[second]);
-                return true;
             }
             false
         }
@@ -1103,7 +1161,7 @@ fn apply_mark_to_base(
     glyphs: &mut [ShapedGlyph],
     position: usize,
 ) -> bool {
-    let data = table.data;
+    let data = table.data.as_slice();
     let reader = Reader::new(data);
     if reader.u16_at(subtable) != Some(1) {
         return false;
@@ -1223,7 +1281,7 @@ fn apply_mark_to_mark(
     glyphs: &mut [ShapedGlyph],
     position: usize,
 ) -> bool {
-    let data = table.data;
+    let data = table.data.as_slice();
     let reader = Reader::new(data);
     if reader.u16_at(subtable) != Some(1) {
         return false;
@@ -1351,7 +1409,12 @@ mod tests {
     /// The font is embedded, so its tables borrow from `'static` bytes and
     /// outlive the `Sfnt` that located them.
     fn table(tag: &[u8; 4]) -> &'static [u8] {
-        Sfnt::parse(THAI).unwrap().table(tag).unwrap()
+        let sfnt = Sfnt::parse(THAI).unwrap();
+        let bytes = sfnt.table_bytes(tag).unwrap();
+        match bytes {
+            crate::sfnt::Bytes::Borrowed(slice) => slice,
+            crate::sfnt::Bytes::Shared { .. } => unreachable!(),
+        }
     }
 
     #[test]

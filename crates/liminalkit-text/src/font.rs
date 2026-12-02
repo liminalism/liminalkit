@@ -8,8 +8,10 @@
 use crate::layout::{self, Gdef, LayoutTable, ShapedGlyph};
 use crate::optical::OpticalKerning;
 use crate::rendering::VerticalZones;
-use crate::sfnt::{CharacterMap, FontMetrics, GlyphSource, HorizontalMetrics, Outline, Sfnt};
+use crate::sfnt::{Bytes, CharacterMap, FontMetrics, GlyphSource, HorizontalMetrics, Outline, Sfnt};
 use crate::typeset::{Feature, FontFeatures};
+use std::ops::Deref;
+use std::sync::Arc;
 
 /// The substitution applied to every run, whatever [`FontFeatures`] says.
 ///
@@ -26,6 +28,8 @@ const POSITIONING_FEATURES: [&[u8; 4]; 3] = [b"kern", b"mark", b"mkmk"];
 
 /// One parsed face.
 pub struct Face {
+    data: Bytes<'static>,
+    id: u64,
     metrics: FontMetrics,
     characters: CharacterMap,
     advances: HorizontalMetrics,
@@ -51,22 +55,36 @@ impl std::fmt::Debug for Face {
 }
 
 impl Face {
-    /// Parse a TrueType (`glyf`) face from bytes the caller keeps alive for
-    /// the program's lifetime — normally an `include_bytes!`. Returns `None`
-    /// for anything this parser cannot read: CFF/OTF outlines, variable-only
-    /// fonts, collections.
+    /// Parse a TrueType (`glyf`) or OpenType (`CFF `) face from static bytes
+    /// kept alive for the program's lifetime — normally an `include_bytes!`.
     pub fn from_bytes(data: &'static [u8]) -> Option<Face> {
         let sfnt = Sfnt::parse(data)?;
-        let metrics = FontMetrics::parse(&sfnt)?;
-        let characters = CharacterMap::parse(&sfnt)?;
-        let advances = HorizontalMetrics::parse(&sfnt, &metrics)?;
-        let glyphs = GlyphSource::parse(&sfnt, &metrics)?;
+        Self::from_sfnt(Bytes::borrowed(data), &sfnt)
+    }
 
-        let gsub = sfnt.table(b"GSUB").and_then(LayoutTable::parse_gsub);
-        let gpos = sfnt.table(b"GPOS").and_then(LayoutTable::parse_gpos);
+    /// Parse a TrueType (`glyf`) or OpenType (`CFF `) face from owned bytes
+    /// loaded at runtime.
+    pub fn from_owned(data: impl Into<Arc<[u8]>>) -> Option<Face> {
+        let arc: Arc<[u8]> = data.into();
+        let sfnt = Sfnt::parse_owned(Arc::clone(&arc))?;
+        Self::from_sfnt(Bytes::shared(arc), &sfnt)
+    }
+
+    fn from_sfnt(data: Bytes<'static>, sfnt: &Sfnt<'static>) -> Option<Face> {
+        let metrics = FontMetrics::parse(sfnt)?;
+        let characters = CharacterMap::parse(sfnt)?;
+        let advances = HorizontalMetrics::parse(sfnt, &metrics)?;
+        let glyphs = GlyphSource::parse(sfnt, &metrics)?;
+
+        let gsub = sfnt
+            .table_bytes(b"GSUB")
+            .and_then(LayoutTable::parse_gsub_bytes);
+        let gpos = sfnt
+            .table_bytes(b"GPOS")
+            .and_then(LayoutTable::parse_gpos_bytes);
         let gdef = sfnt
-            .table(b"GDEF")
-            .and_then(Gdef::parse)
+            .table_bytes(b"GDEF")
+            .and_then(Gdef::parse_bytes)
             .unwrap_or_else(Gdef::empty);
 
         let substitution_lookups =
@@ -74,7 +92,16 @@ impl Face {
         let positioning_lookups =
             lookups_with(gpos.as_ref(), &POSITIONING_FEATURES, FontFeatures::DEFAULT);
 
+        let id = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            data.as_slice().hash(&mut hasher);
+            hasher.finish()
+        };
+
         let mut face = Face {
+            data,
+            id,
             metrics,
             characters,
             advances,
@@ -88,6 +115,16 @@ impl Face {
         };
         face.zones = VerticalZones::measure(&face);
         Some(face)
+    }
+
+    /// Content hash of the font bytes, distinguishing faces loaded at runtime.
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// The raw SFNT bytes this face was parsed from.
+    pub fn bytes(&self) -> &[u8] {
+        self.data.as_slice()
     }
 
     /// The heights vertical grid fitting snaps to, if the face has the
@@ -438,13 +475,50 @@ impl TextStyle {
     }
 }
 
+/// A handle to a [`Face`] inside a [`FontSet`]: either a static reference or
+/// a reference-counted face loaded at runtime.
+#[derive(Debug, Clone)]
+pub enum FaceRef {
+    Static(&'static Face),
+    Shared(Arc<Face>),
+}
+
+impl Deref for FaceRef {
+    type Target = Face;
+
+    fn deref(&self) -> &Face {
+        match self {
+            FaceRef::Static(face) => face,
+            FaceRef::Shared(face) => face,
+        }
+    }
+}
+
+/// A handle to a [`FontSet`]: either a static reference or a shared runtime set.
+#[derive(Debug, Clone)]
+pub enum FontSetRef {
+    Static(&'static FontSet),
+    Shared(Arc<FontSet>),
+}
+
+impl Deref for FontSetRef {
+    type Target = FontSet;
+
+    fn deref(&self) -> &FontSet {
+        match self {
+            FontSetRef::Static(set) => set,
+            FontSetRef::Shared(set) => set,
+        }
+    }
+}
+
 /// The faces an application draws with, plus each face's fallback chain.
 ///
-/// Faces are `&'static` so a shaped run can hold a plain reference; embed
-/// them in a `OnceLock` (or leak a `Box`) and register the references here.
-#[derive(Debug, Default)]
+/// Faces may be `&'static` (embedded in a `OnceLock`) or `Arc<Face>` (loaded
+/// at runtime).
+#[derive(Debug, Default, Clone)]
 pub struct FontSet {
-    faces: Vec<&'static Face>,
+    faces: Vec<FaceRef>,
     fallbacks: Vec<Vec<FaceId>>,
 }
 
@@ -453,10 +527,18 @@ impl FontSet {
         FontSet::default()
     }
 
-    /// Register a face and get its id. Fallbacks start empty.
+    /// Register a static face and get its id. Fallbacks start empty.
     pub fn add(&mut self, face: &'static Face) -> FaceId {
         assert!(self.faces.len() < 255, "a FontSet holds at most 255 faces");
-        self.faces.push(face);
+        self.faces.push(FaceRef::Static(face));
+        self.fallbacks.push(Vec::new());
+        FaceId((self.faces.len() - 1) as u8)
+    }
+
+    /// Register an owned face loaded at runtime and get its id.
+    pub fn add_owned(&mut self, face: Arc<Face>) -> FaceId {
+        assert!(self.faces.len() < 255, "a FontSet holds at most 255 faces");
+        self.faces.push(FaceRef::Shared(face));
         self.fallbacks.push(Vec::new());
         FaceId((self.faces.len() - 1) as u8)
     }
@@ -466,8 +548,12 @@ impl FontSet {
         self.fallbacks[usize::from(face.0)] = chain.to_vec();
     }
 
-    pub fn face(&self, id: FaceId) -> &'static Face {
-        self.faces[usize::from(id.0)]
+    pub fn face(&self, id: FaceId) -> &Face {
+        &self.faces[usize::from(id.0)]
+    }
+
+    pub fn face_ref(&self, id: FaceId) -> FaceRef {
+        self.faces[usize::from(id.0)].clone()
     }
 
     pub fn len(&self) -> usize {
@@ -481,7 +567,7 @@ impl FontSet {
     /// Which face draws `character` under `style`: the style's face if it
     /// covers it, else the first fallback that does, else the style's face
     /// (whose `.notdef` box is the right thing to show).
-    pub fn face_for(&self, style: FaceId, character: char) -> (&'static Face, FaceId) {
+    pub fn face_for(&self, style: FaceId, character: char) -> (&Face, FaceId) {
         let primary = self.face(style);
         if primary.covers(character) {
             return (primary, style);
@@ -495,9 +581,14 @@ impl FontSet {
         (primary, style)
     }
 
+    pub fn face_ref_for(&self, style: FaceId, character: char) -> (FaceRef, FaceId) {
+        let (_, id) = self.face_for(style, character);
+        (self.face_ref(id), id)
+    }
+
     /// The face and every fallback it can reach, for metrics that must be
     /// stable across whichever face a string happens to use.
-    pub fn family(&self, style: FaceId) -> impl Iterator<Item = &'static Face> + '_ {
+    pub fn family(&self, style: FaceId) -> impl Iterator<Item = &Face> + '_ {
         std::iter::once(style)
             .chain(self.fallbacks[usize::from(style.0)].iter().copied())
             .map(move |id| self.face(id))

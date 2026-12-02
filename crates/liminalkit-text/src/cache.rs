@@ -12,11 +12,12 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use liminalkit_raster::gamma::CoverageCurve;
 use liminalkit_raster::{Painter, Rect};
 
-use crate::font::{FontSet, TextStyle};
+use crate::font::{FontSet, FontSetRef, TextStyle};
 use crate::rendering::TextRendering;
 use crate::text::{self, RenderedText};
 use crate::typeset::{style_key, StyleKey, Typesetter};
@@ -48,7 +49,7 @@ pub enum Align {
 
 /// Rendered text, kept between frames.
 pub struct TextCache {
-    fonts: &'static FontSet,
+    fonts: FontSetRef,
     entry_limit: usize,
     bitmap_budget: usize,
     /// Wholesale clears since creation — a frame that clears every frame is
@@ -90,12 +91,31 @@ impl TextCache {
         TextCache::with_limits(fonts, DEFAULT_ENTRY_LIMIT, DEFAULT_BITMAP_BUDGET)
     }
 
+    /// A cache over a runtime-built shared [`FontSet`].
+    pub fn from_shared(fonts: Arc<FontSet>) -> TextCache {
+        TextCache::from_shared_with_limits(fonts, DEFAULT_ENTRY_LIMIT, DEFAULT_BITMAP_BUDGET)
+    }
+
     /// A cache with explicit bounds (entries, rasterized bytes).
     pub fn with_limits(
         fonts: &'static FontSet,
         entry_limit: usize,
         bitmap_budget: usize,
     ) -> TextCache {
+        Self::new_inner(FontSetRef::Static(fonts), entry_limit, bitmap_budget)
+    }
+
+    /// A cache over a shared [`FontSet`] with explicit bounds.
+    pub fn from_shared_with_limits(
+        fonts: Arc<FontSet>,
+        entry_limit: usize,
+        bitmap_budget: usize,
+    ) -> TextCache {
+        Self::new_inner(FontSetRef::Shared(fonts), entry_limit, bitmap_budget)
+    }
+
+    fn new_inner(fonts: FontSetRef, entry_limit: usize, bitmap_budget: usize) -> TextCache {
+        let typesetter = Typesetter::new_inner(fonts.clone(), crate::typeset::TypesetLimits::default());
         Self {
             fonts,
             entry_limit: entry_limit.max(1),
@@ -110,7 +130,7 @@ impl TextCache {
             wrapped: HashMap::new(),
             wrapped_count: 0,
             rendering: TextRendering::default(),
-            typesetter: Typesetter::new(fonts),
+            typesetter,
         }
     }
 
@@ -170,7 +190,7 @@ impl TextCache {
             return lines.clone();
         }
         let lines: Rc<[std::ops::Range<usize>]> =
-            text::wrap(self.fonts, style, text, width as f32).into();
+            text::wrap(&self.fonts, style, text, width as f32).into();
         if self.wrapped_count >= CACHE_LIMIT {
             self.wrapped.clear();
             self.wrapped_count = 0;
@@ -183,8 +203,8 @@ impl TextCache {
         lines
     }
 
-    pub fn fonts(&self) -> &'static FontSet {
-        self.fonts
+    pub fn fonts(&self) -> &FontSet {
+        &self.fonts
     }
 
     pub fn len(&self) -> usize {
@@ -219,7 +239,7 @@ impl TextCache {
             .and_then(|bucket| bucket.get(text))
             .is_none();
         if missing {
-            let rendered = text::render_with(self.fonts, style, text, &self.rendering);
+            let rendered = text::render_with(&self.fonts, style, text, &self.rendering);
             let bytes = rendered.bitmap.pixels.capacity();
             if self.entry_count >= self.entry_limit
                 || (self.entry_count > 0
@@ -391,7 +411,7 @@ impl TextCache {
     /// upper vowel, so น้ำ and ที่ are taller than it, and a table sized by the
     /// sample clips their tone marks or laps them onto the row above.
     pub fn line_height(&mut self, style: TextStyle) -> i32 {
-        text::line_height(self.fonts, style.face, style.size).ceil() as i32
+        text::line_height(&self.fonts, style.face, style.size).ceil() as i32
     }
 
     /// Shorten `text` to fit `width`, ending in an ellipsis if anything was
