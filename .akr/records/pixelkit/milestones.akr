@@ -25,6 +25,7 @@ record pixelkit.milestone.effects-materials/1 : milestone {
                 """
             method command
             command "cargo test -p liminalkit-gpu -- --ignored gallery_parity"
+            verified_by [ @pixelkit.evidence.gpu-gallery-parity-20261206/1 ]
         }
         check lints {
             statement """

@@ -5,8 +5,7 @@ build {
     tool "akr 0.8.2"
     grammar "0.1"
     vocabulary "0.3"
-    commit git:2ae1bc6f9e016c9f036957ed9a3802701b185c6c
-    source_graph "sha256:8ae72d888a07dcc6112caf4bf1fb710ef61e2c86c3291be59fdcec7d7b01f402"
+    source_graph "sha256:e842c07ea76e29e52b51ac69360abe08bb33a4e7eb2b9737371c9771bc38f955"
 }
 
 source ".akr/project.akr" {
@@ -20,12 +19,12 @@ source ".akr/records/pixelkit/decisions.akr" {
 }
 
 source ".akr/records/pixelkit/evidence.akr" {
-    hash "sha256:9f6374a67e5cdf87b46b29dcbb8efc0fa65165b2fac79b46876c72dc93888dfd"
-    records 41
+    hash "sha256:2d0be23899a7ff5ad55f32ec991ebbe7b4b1d110f763a690f3ca8a6cc4a166af"
+    records 44
 }
 
 source ".akr/records/pixelkit/milestones.akr" {
-    hash "sha256:5f256a28a436b996b06df2382b5ad0df948402accbe26fc0ba6953c60b78b858"
+    hash "sha256:92ff0c3ef1b139a551bd01f09b8be8189a32d7d3b6347756b48e50ee929b4570"
     records 1
 }
 
@@ -35,8 +34,8 @@ source ".akr/records/pixelkit/observations.akr" {
 }
 
 source ".akr/records/pixelkit/papercuts.akr" {
-    hash "sha256:5fdc5d94c3d2cc11287467293bbd07196b2ef397472434fa1a869ca35117aded"
-    records 28
+    hash "sha256:a5784e0d49058e26c5a04bed5940333c948e5c3771840bbc7dea6ef5e5e884da"
+    records 36
 }
 
 source ".akr/records/pixelkit/policies.akr" {
@@ -50,7 +49,7 @@ source ".akr/records/pixelkit/questions.akr" {
 }
 
 source ".akr/records/pixelkit/work.akr" {
-    hash "sha256:7f2030a012e1a2148ee420ffcad83a7cd7a33711466bc232c79c0528cc47f815"
+    hash "sha256:09a951af466c7514dd0882f166f9da8fea9e1a3721165a1b481afbac500e8cdf"
     records 29
 }
 
@@ -213,7 +212,7 @@ resolution @pixelkit.work.effects-examples-docs/1 {
 resolution @pixelkit.work.effects-examples-docs/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.effects-software/1 {
@@ -225,7 +224,7 @@ resolution @pixelkit.work.effects-software/1 {
 resolution @pixelkit.work.effects-software/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.game-ui-module/1 {
@@ -249,7 +248,7 @@ resolution @pixelkit.work.game-ui-module/1 {
 resolution @pixelkit.work.gpu-presenter/1 {
     slot after
     to @pixelkit.work.effects-software/1
-    hash "sha256:9c924a022b1a8d23ef6e4e235bd929f05ff9de0a91608dcd82695fbfbc693d91"
+    hash "sha256:32c9d4714df7535453556baf3baa4c314930d49110d2ada0c630a16c970e3113"
 }
 
 resolution @pixelkit.work.gpu-presenter/1 {
@@ -267,7 +266,7 @@ resolution @pixelkit.work.gpu-presenter/1 {
 resolution @pixelkit.work.gpu-presenter/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.hardware-validation/1 {
@@ -297,7 +296,7 @@ resolution @pixelkit.work.native-controls-windows/1 {
 resolution @pixelkit.work.native-materials/1 {
     slot after
     to @pixelkit.work.gpu-presenter/1
-    hash "sha256:077f1f70fb3ae40e1ddf453690928dc804b9fbf4f97b7b62db58140fce5ebc3f"
+    hash "sha256:c4a32bfb5e2def7959112df6f76752da5e1bd95c120223fa344565ed30757346"
 }
 
 resolution @pixelkit.work.native-materials/1 {
@@ -315,7 +314,7 @@ resolution @pixelkit.work.native-materials/1 {
 resolution @pixelkit.work.native-materials/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.performance-comparison/1 {
@@ -363,13 +362,13 @@ resolution @pixelkit.work.scroll-module/1 {
 resolution @pixelkit.work.system-appearance/1 {
     slot after
     to @pixelkit.work.effects-software/1
-    hash "sha256:9c924a022b1a8d23ef6e4e235bd929f05ff9de0a91608dcd82695fbfbc693d91"
+    hash "sha256:32c9d4714df7535453556baf3baa4c314930d49110d2ada0c630a16c970e3113"
 }
 
 resolution @pixelkit.work.system-appearance/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.text-shaping-fallback/1 {
@@ -399,7 +398,7 @@ resolution @pixelkit.work.text-spacing/1 {
 resolution @pixelkit.work.typeset-module/1 {
     slot after
     to @pixelkit.work.gpu-presenter/1
-    hash "sha256:077f1f70fb3ae40e1ddf453690928dc804b9fbf4f97b7b62db58140fce5ebc3f"
+    hash "sha256:c4a32bfb5e2def7959112df6f76752da5e1bd95c120223fa344565ed30757346"
 }
 
 resolution @pixelkit.work.typeset-module/1 {
@@ -417,7 +416,7 @@ resolution @pixelkit.work.typeset-module/1 {
 resolution @pixelkit.work.typeset-module/1 {
     slot part_of
     to @pixelkit.milestone.effects-materials/1
-    hash "sha256:90e6ff91dda8523cf7101e296db0674c4cfab9d4911626ca8e2e82254a60b674"
+    hash "sha256:35d295fc25a448718ccbadac30ea2d6ba2ee31b29f6d4e53f908ab33c4a3e94e"
 }
 
 resolution @pixelkit.work.ui-capabilities/1 {
@@ -457,6 +456,11 @@ seal @pixelkit.evidence.coverage-simd-profile/1 {
     hash "sha256:2672a2dd8bb1f168cebb4dc3f8e9664ad9fd65004cc4be5cedd89c5326118070"
 }
 
+seal @pixelkit.evidence.coverage-simd-profile-x86-20261206/1 {
+    state verified
+    hash "sha256:cb6fa3539e5847988d9351e48cae66e65778fa759bf30bf45486b84aa5501022"
+}
+
 seal @pixelkit.evidence.coverage-simd-tests/1 {
     state verified
     hash "sha256:112faae8aa88726b45a4afce0614748814c36037be2fd12e2c033d5a9523b9c8"
@@ -487,9 +491,19 @@ seal @pixelkit.evidence.gallery-renders-at-2x/1 {
     hash "sha256:683cbea3678258ea56bd3bf34a504d5f512ab2cc53fcd3d48e631bb225661da5"
 }
 
+seal @pixelkit.evidence.game-command-checks-20261206/1 {
+    state verified
+    hash "sha256:627760938f8aedd84d10ec779016df7c8259811affe724c6352e6dd14c8a42b5"
+}
+
 seal @pixelkit.evidence.game-planet-scripted-drag/1 {
     state verified
     hash "sha256:ad0406c1320653032967fce675b60579ea5b0d4d6fc548db7294e8e9b3e78d52"
+}
+
+seal @pixelkit.evidence.gpu-gallery-parity-20261206/1 {
+    state verified
+    hash "sha256:70eff28088081f5a89bceb084dcaee00927d28035c5a08450f48d01e27aaf524"
 }
 
 seal @pixelkit.evidence.grab-cursors-lege-gui-20261109/1 {
@@ -673,13 +687,23 @@ seal @pixelkit.papercut.akr-explain-acceptance-does-not-describe-the/1 {
 }
 
 seal @pixelkit.papercut.building-docs-with-rustdocflags-d-warnings/1 {
+    state superseded
+    hash "sha256:f28fed85794c395825ee17ef7f7713f9c62e5ee9ee266c2e64b9fc6d2a4dd5be"
+}
+
+seal @pixelkit.papercut.building-docs-with-rustdocflags-d-warnings/2 {
     state verified
-    hash "sha256:49d6ac962a390bdf5ea92dff8a90d95d33ed4708f5b6f145905cc64f58b0f7b7"
+    hash "sha256:7f54e5e9b0989ba1d3510ef0b441a0e89e400f8e6d90eb559dea77b5a64994fa"
 }
 
 seal @pixelkit.papercut.closing-a-papercut-through-knowledge-revise/1 {
     state verified
     hash "sha256:e15750a356a7c84e8da56549c2922ecc6571ab647ee4ae8e161fed61c547df3b"
+}
+
+seal @pixelkit.papercut.collated-2-papercuts-from-nofurthercontact/1 {
+    state verified
+    hash "sha256:0a27300dc411746dc5b1bcc96c23389a065c2762bc09b0a9463fffbfe1cf20b3"
 }
 
 seal @pixelkit.papercut.creating-the-interaction-lifecycle-work-record/1 {
@@ -718,8 +742,13 @@ seal @pixelkit.papercut.on-windows-cargo-finished-the-panes-check-but/1 {
 }
 
 seal @pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 {
+    state superseded
+    hash "sha256:d3d42a677a4a6876c88b978bb20ecb962f31b5b8b02188d641921984af7ad2c3"
+}
+
+seal @pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/2 {
     state verified
-    hash "sha256:6a41fc7e97915d1d70061adb5da5a6ab14573f3f267b6652c0984317a4afe732"
+    hash "sha256:a71fdf742df63051a218dc7c6a218c3dee11a37abd36652d8ae01b370404be94"
 }
 
 seal @pixelkit.papercut.passing-a-glob-to-rg-for-a-cargo-registry-path/1 {
@@ -743,8 +772,13 @@ seal @pixelkit.papercut.scripted-exact-match-edits-to-crates-rs-failed/1 {
 }
 
 seal @pixelkit.papercut.strict-workspace-clippy-fails-on-eight-existing/1 {
+    state superseded
+    hash "sha256:20a63ed391ee43b22560a7a54f8899712ebcef15c54593ed695e77d306bec372"
+}
+
+seal @pixelkit.papercut.strict-workspace-clippy-fails-on-eight-existing/2 {
     state verified
-    hash "sha256:bc099e44909c1a5f03ee058f6a454f7a8c93aed9741411fb2431867d2abcccb9"
+    hash "sha256:e1666bc069b2aa329578e6b2bc9939a1b1ec80c7b4a2f6307375464092c53036"
 }
 
 seal @pixelkit.papercut.the-all-features-all-targets-test-build/1 {
@@ -753,8 +787,13 @@ seal @pixelkit.papercut.the-all-features-all-targets-test-build/1 {
 }
 
 seal @pixelkit.papercut.the-experimental-tuning-example-initially-used/1 {
+    state superseded
+    hash "sha256:3d60345dbdb7877439c0ef1e5e949239c328aa9aedafb47c9d124900669ec4f7"
+}
+
+seal @pixelkit.papercut.the-experimental-tuning-example-initially-used/2 {
     state verified
-    hash "sha256:386dc80690e5c80617750847d59f784a475e8e5aacf7effd9e2ba0e462c04fb3"
+    hash "sha256:82f01e00929aa1b24c166b96f46c8e33cc5fbc2dc23d6d557cba2873fbfc89e2"
 }
 
 seal @pixelkit.papercut.the-knowledge-mcp-tools-named-by-agents-md-are/1 {
@@ -763,13 +802,23 @@ seal @pixelkit.papercut.the-knowledge-mcp-tools-named-by-agents-md-are/1 {
 }
 
 seal @pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 {
+    state superseded
+    hash "sha256:f96af7b13117231dc374be5d101281b6d1cef749f75e669059e31118d708d70c"
+}
+
+seal @pixelkit.papercut.the-new-touch-example-initially-passed-run-app/2 {
     state verified
-    hash "sha256:940915a14cd0e70f113ecf00d0019d402008598887ec743a086758235c433047"
+    hash "sha256:d7612d22317e2dcc0e6113c66216c87cad2505454cbb4a9be59a33e5cc3848de"
 }
 
 seal @pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 {
+    state superseded
+    hash "sha256:f3d0d31e9b68aef1f84da53bdf515c365ee7e79cd6aea512200d6fa5b5eace0a"
+}
+
+seal @pixelkit.papercut.the-readme-said-the-gallery-example-writes/2 {
     state verified
-    hash "sha256:fd10c02adf804be076d7f875484c333b412c6de8104b59f203baa82699d16e3d"
+    hash "sha256:c2205bfd3764ee1ae16e814d9b5373be9101e3b9d570df29eb10f7e8f9f3e8e2"
 }
 
 seal @pixelkit.papercut.the-running-summary-rejected-a-heading-longer/1 {
@@ -788,8 +837,13 @@ seal @pixelkit.papercut.the-windowing-context-bundle-exceeded-the/1 {
 }
 
 seal @pixelkit.papercut.the-windows-binding-moved-himc-from/1 {
+    state superseded
+    hash "sha256:2e8ed558b45cd9a049dcf8b61b630b65f07ff9e802877441673246759efef084"
+}
+
+seal @pixelkit.papercut.the-windows-binding-moved-himc-from/2 {
     state verified
-    hash "sha256:cfab3c78fdbb5c3ece6436b3ffbedb6faffdb74c3ef40caf76724c1780f89f15"
+    hash "sha256:270ef68c810498309da2ad7c8c26ebb681d1582c733ac2feeca18237390b65ac"
 }
 
 seal @pixelkit.papercut.the-windows-test-runner-launched-the-external/1 {
@@ -812,9 +866,24 @@ seal @pixelkit.work.adoptability-pass/1 {
     hash "sha256:f721efdbdb4b08ccb6273cdbe53450d731ed234a1fdac7c03ec4675598d0005f"
 }
 
+seal @pixelkit.work.effects-examples-docs/1 {
+    state completed
+    hash "sha256:e1d57e32a4ea2c8d2bdd943b684eff62daef481b25879ce284503b61b6d3e3a5"
+}
+
+seal @pixelkit.work.effects-software/1 {
+    state completed
+    hash "sha256:32c9d4714df7535453556baf3baa4c314930d49110d2ada0c630a16c970e3113"
+}
+
 seal @pixelkit.work.explicit-interaction-lifecycles/1 {
     state completed
     hash "sha256:61ca9ce1cc76a1817ed296ade25b2fc1c14a65e630781e653771282fb35cd924"
+}
+
+seal @pixelkit.work.gpu-presenter/1 {
+    state completed
+    hash "sha256:c4a32bfb5e2def7959112df6f76752da5e1bd95c120223fa344565ed30757346"
 }
 
 seal @pixelkit.work.grab-cursors/1 {
@@ -825,6 +894,11 @@ seal @pixelkit.work.grab-cursors/1 {
 seal @pixelkit.work.native-controls-windows/1 {
     state completed
     hash "sha256:a382ba0caa981f51431a8866a8d971ec4d076359fa864d64a821a5cd87b30e47"
+}
+
+seal @pixelkit.work.raster-simd-coverage/1 {
+    state completed
+    hash "sha256:af0ed717bf8e39db38728a71492e856087294c898f606b92ec0cdc041c602d92"
 }
 
 seal @pixelkit.work.smooth-rounded-surfaces/1 {

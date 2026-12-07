@@ -87,7 +87,7 @@ record pixelkit.work.adoptability-pass/1 : work {
 
 record pixelkit.work.effects-examples-docs/1 : work {
     title "material_lab, gallery page, native_materials self-test and documentation for effects"
-    state proposed
+    state completed
     scope [
         path "CHANGELOG.md",
         path "README.md",
@@ -101,7 +101,8 @@ record pixelkit.work.effects-examples-docs/1 : work {
     trace [
         "material_lab has a headless --png mode because a rendered frame can be checked without capturing the desktop; the GPU see-through check needed a capture of the lab's own window rectangle.",
         "The gallery example gained a separate materials page and screenshot; the existing gallery screenshot was left alone because controls without Materials are unchanged.",
-        "The lab leaves its sidebar clear only when Context::see_through is set and the system reports a backdrop, so it still draws its own sidebar on every other configuration."
+        "The lab leaves its sidebar clear only when Context::see_through is set and the system reports a backdrop, so it still draws its own sidebar on every other configuration.",
+        "Reconciliation verified material_lab headless rendering, gallery materials pages, native_materials self-test, README and architecture documentation; current example builds and renders completed successfully."
     ]
     after [ @pixelkit.work.native-materials ]
     part_of [ @pixelkit.milestone.effects-materials ]
@@ -110,7 +111,7 @@ record pixelkit.work.effects-examples-docs/1 : work {
 
 record pixelkit.work.effects-software/1 : work {
     title "liminalkit-effects: material model, theme, CPU kernels and widget routing"
-    state proposed
+    state completed
     scope [
         path "crates/liminalkit-effects/**",
         path "crates/liminalkit-game/**",
@@ -134,7 +135,8 @@ record pixelkit.work.effects-software/1 : work {
         "Not routed yet: badge, toggle, checkbox, and chrome text_button, segmented and pill, which take explicit ButtonStyle colours and need a decision on how those map to roles.",
         "Kernel shortcuts (row-constant interior, shadow skipped under an opaque surface) are tested for exact equality with shade::pixel, so the specification stays the single definition.",
         "Badge, check box, toggle, text_button, segmented and pill now draw as materials in the caller's own colours through MaterialTheme::control and well, so screens are restyled without being recoloured.",
-        "Check marks take black or white by contrast with the accent, and toggle knobs are always light, because Theme::text was unreadable on an accent fill."
+        "Check marks take black or white by contrast with the accent, and toggle knobs are always light, because Theme::text was unreadable on an accent fill.",
+        "Reconciliation verified the material model, thirty-effect catalog, CPU kernels, and widget routing in current code; targeted effects, UI, GPU, and game tests passed."
     ]
     implements [ @pixelkit.decision.effects-own-crate-optional-gpu-presenter ]
     part_of [ @pixelkit.milestone.effects-materials ]
@@ -199,7 +201,8 @@ record pixelkit.work.game-ui-module/1 : work {
         "naga was not added as a dev-dependency: it would raise the test MSRV and lockfile for one check. The shader was validated once from a scratch crate.",
         "The CPU compositor shades a scratch copy before warping; shading per fragment would have put effect arithmetic inside the generic raster crate.",
         "Flat layers on whole pixels skip the mesh, shaded or not, after profiling showed the mesh path at about 60 ns a pixel against 5 for a row composite.",
-        "f64::round in the per-pixel path was a library call; replaced by add-half-and-truncate, which gives the same halves-away-from-zero result."
+        "f64::round in the per-pixel path was a library call; replaced by add-half-and-truncate, which gives the same halves-away-from-zero result.",
+        "Reconciliation ran the renderer-free core tests and game-feature Clippy successfully; the workspace suite is blocked by a clipboard failure, and manual curved-window operation remains unobserved."
     ]
     acceptance {
         check lints {
@@ -208,6 +211,7 @@ record pixelkit.work.game-ui-module/1 : work {
                 """
             method command
             command "cargo clippy --workspace --all-targets --features liminalkit/accessibility,liminalkit/bidi,liminalkit/game -- -D warnings"
+            verified_by [ @pixelkit.evidence.game-command-checks-20261206/1 ]
         }
         check planet-example-interactive {
             statement """
@@ -221,6 +225,7 @@ record pixelkit.work.game-ui-module/1 : work {
                 """
             method command
             command "cargo test -p liminalkit-game --no-default-features"
+            verified_by [ @pixelkit.evidence.game-command-checks-20261206/1 ]
         }
         check suite {
             statement """
@@ -240,7 +245,7 @@ record pixelkit.work.game-ui-module/1 : work {
 
 record pixelkit.work.gpu-presenter/1 : work {
     title "liminalkit-gpu: wgpu presenter drawing effect instances around the CPU content, with an alpha swapchain"
-    state proposed
+    state completed
     scope [
         path "crates/liminalkit-gpu/**",
         path "crates/liminalkit-shell/**",
@@ -261,7 +266,8 @@ record pixelkit.work.gpu-presenter/1 : work {
         "On Windows only DX12's DirectComposition swapchain offers premultiplied alpha on every adapter tried; Vulkan depended on the driver and OpenGL is opaque.",
         "Seen on Windows 11 build 26300: clear swapchain pixels showed the window's opaque GDI redirection surface, white, until the window was created without one; then Mica showed.",
         "A window without a redirection surface cannot be drawn by softbuffer, so on Windows `transparent` now implies a GPU presenter and the host reports the mismatch.",
-        "Parity on this machine: within one level of 255 across NVIDIA, Intel and WARP on DX12, Vulkan and GL. macOS and Linux presenters are type-checked only."
+        "Parity on this machine: within one level of 255 across NVIDIA, Intel and WARP on DX12, Vulkan and GL. macOS and Linux presenters are type-checked only.",
+        "Reconciliation verified the wgpu presenter, effect-instance rendering, alpha swapchain handling, softbuffer fallback, backend notes, and parity tests in current code; targeted tests passed."
     ]
     after [ @pixelkit.work.effects-software ]
     implements [
@@ -550,7 +556,7 @@ record pixelkit.work.publish-packaging/1 : work {
 
 record pixelkit.work.raster-simd-coverage/1 : work {
     title "Measured exact SIMD coverage in raster kernels"
-    state proposed
+    state completed
     intent """
         Keep coverage merging bit exact while adding SIMD only where profiles
         justify it. The initial u8x32 path handles rows of at least 1024 bytes;
@@ -560,6 +566,9 @@ record pixelkit.work.raster-simd-coverage/1 : work {
         output and a measured speed benefit. Preserve clipped tails and portable
         behavior on unsupported targets.
         """
+    trace [
+        "Reconciliation verified exact scalar/vector coverage tests, the 1024-byte dispatch, aarch64 measurements, and x86_64 evidence coverage-simd-profile-x86-20261206; raster tests passed."
+    ]
 }
 
 record pixelkit.work.scroll-module/1 : work {

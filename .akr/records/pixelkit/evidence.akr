@@ -63,6 +63,20 @@ record pixelkit.evidence.coverage-simd-profile/1 : evidence {
         """
 }
 
+record pixelkit.evidence.coverage-simd-profile-x86-20261206/1 : evidence {
+    title "Windows x86_64 working tree at a7e472db, rustc target x86_64-pc-windows-msvc:…"
+    state verified
+    result pass
+    method command
+    observed_at git:a7e472db3ca65fb35c00cca4078e840ed3dbbfe1
+    command "cargo run -p liminalkit-raster --release --example max_span_profile"
+    summary """
+        Windows x86_64 working tree at a7e472db, rustc target x86_64-pc-windows-msvc: median ns/row scalar versus dispatched max_span path were 2.71/2.69 at 8 bytes, 2.55/2.41 at 32, 6.81/6.66 at 256, and 390.14/278.73 at 4096 (SIMD/scalar 0.71). The explicit u8x32 path is selected only at 1024 bytes and above; the long-row gain is clear, short rows remain scalar-equivalent.
+        Capture ".agent/scratch/max-span-profile-x86_64.log": 462 bytes; sha256:118530844d6582beb50656a081cf03e667cd3bea9c098d25737fed0b1ad1f2e6 (identity only; raw capture is not a retained artifact).
+        """
+    author "dk"
+}
+
 record pixelkit.evidence.coverage-simd-tests/1 : evidence {
     title "116 raster tests passed after the u8x32 merge and the 1024-byte dispatch threshold, including clipped spans and boundary lengths."
     state verified
@@ -140,6 +154,19 @@ record pixelkit.evidence.gallery-renders-at-2x/1 : evidence {
         """
 }
 
+record pixelkit.evidence.game-command-checks-20261206/1 : evidence {
+    title "Windows x86_64 working tree containing pre-existing uncommitted native/text…"
+    state verified
+    result pass
+    method command
+    observed_at git:a7e472db3ca65fb35c00cca4078e840ed3dbbfe1
+    command "cargo test -p liminalkit-game --no-default-features; cargo clippy -p liminalkit --all-targets --features game -- -D warnings"
+    summary """
+        Windows x86_64 working tree containing pre-existing uncommitted native/text changes on a7e472db: the renderer-free game core passed 79 tests with no default features, and facade Clippy with the game feature enabled completed with warnings denied and no diagnostics. The plain workspace suite was also run but is not claimed: it failed in the pre-existing Windows clipboard round-trip test, outside the game crate.
+        """
+    author "dk"
+}
+
 record pixelkit.evidence.game-planet-scripted-drag/1 : evidence {
     title "Planet example, scripted drag through the router: a window peels off the planet and lays back down; CPU interface cost measured"
     state verified
@@ -149,6 +176,20 @@ record pixelkit.evidence.game-planet-scripted-drag/1 : evidence {
     command "cargo run --release -p liminalkit --example planet --features game -- --frames 240"
     summary """
         Working tree on top of this commit (the game crate is uncommitted). A scripted pointer pressed the comms window's title bar through Router::pointer, dragged it past the horizon and back, and released over the planet: the sheet went Surface, Peeling, Flat, Laying, Surface. 240 frames at 1280x720 on one Windows desktop: mean 22.5 ms a frame, of which the stand-in ray-cast planet 8.3 ms and the interface (paint, meshes, CPU composite) 14.3 ms; earlier runs gave 12.0 to 13.6 ms for the interface. Last frame: 3 layers composited directly, 2 through meshes, 2 shaded, 1 shadow. The windowed example was also started and ran 6 seconds without error, but nobody operated it by hand. The reference WGSL was validated separately with naga 30.0.1 from a scratch crate: three entry points, uniform struct span 144 bytes.
+        """
+    author "dk"
+}
+
+record pixelkit.evidence.gpu-gallery-parity-20261206/1 : evidence {
+    title "Windows x86_64 working tree containing pre-existing uncommitted native/text…"
+    state verified
+    result pass
+    method command
+    observed_at git:a7e472db3ca65fb35c00cca4078e840ed3dbbfe1
+    command "cargo test -p liminalkit-gpu --test parity gallery_parity -- --ignored --nocapture"
+    summary """
+        Windows x86_64 working tree containing pre-existing uncommitted native/text changes on a7e472db: gallery_parity passed on an NVIDIA GeForce RTX 4060 Laptop GPU over Vulkan. The real-GPU render of 84 operations, 36 of them tiles, matched EffectFrame::composite within the test tolerances; maximum differences were 0 for the screen and 1 for individual surface/gradient/inset effects, with every catalog effect enumerated in the output.
+        Capture ".agent/scratch/gpu-gallery-parity.log": 2140 bytes; sha256:5f1fd517ecff001943d0c2d7794ba311c89c3c69a59b108bf1ae92d55625d0e3 (identity only; raw capture is not a retained artifact).
         """
     author "dk"
 }

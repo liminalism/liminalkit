@@ -26,11 +26,24 @@ record pixelkit.papercut.akr-explain-acceptance-does-not-describe-the/1 : paperc
 
 record pixelkit.papercut.building-docs-with-rustdocflags-d-warnings/1 : papercut {
     title "Building docs with RUSTDOCFLAGS=-D warnings fails in liminalkit-raster…"
+    state superseded
+    statement """
+        Building docs with RUSTDOCFLAGS=-D warnings fails in liminalkit-raster before any other crate is documented: png/decode.rs links a private MAX_DIMENSION and png/mod.rs links `write`, which is both a function and a macro. Scope the check to the crates being changed or fix those two links.
+        """
+    observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
+    author "claude"
+    created_at 2026-11-03
+}
+
+record pixelkit.papercut.building-docs-with-rustdocflags-d-warnings/2 : papercut {
+    title "Building docs with RUSTDOCFLAGS=-D warnings fails in liminalkit-raster…"
     state verified
     statement """
         Building docs with RUSTDOCFLAGS=-D warnings fails in liminalkit-raster before any other crate is documented: png/decode.rs links a private MAX_DIMENSION and png/mod.rs links `write`, which is both a function and a macro. Scope the check to the crates being changed or fix those two links.
         """
     observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.building-docs-with-rustdocflags-d-warnings/1 ]
     author "claude"
     created_at 2026-11-03
 }
@@ -45,6 +58,28 @@ record pixelkit.papercut.closing-a-papercut-through-knowledge-revise/1 : papercu
     about "akr"
     author "claude"
     created_at 2026-11-03
+}
+
+record pixelkit.papercut.collated-2-papercuts-from-nofurthercontact/1 : papercut {
+    title "Collated 2 papercuts from nofurthercontact"
+    state verified
+    statement """
+        Collated 2 papercuts from D:\projects on 2026-12-07 (D-030). Each source key is also in the collated slot, which is the dedup set for the next run; the sisters were read and never written.
+
+        ## nofurthercontact @nofurthercontact.papercut.laying-out-the-tool-list-rect-split-right-w [about liminalkit]
+        Laying out the tool list, Rect::split_right(w) returns (the right strip, the rest) while split_top/split_left read as (first piece, rest) left to right; I destructured it as (left, right) and names and tags swapped. Only a screenshot showed it; naming the parts (e.g. take_right) would avoid it.
+
+        ## nofurthercontact @nofurthercontact.papercut.the-new-receipt-chip-painted-correctly-but-was [about liminalkit]
+        The new receipt chip painted correctly but was inert because its existing vignette used Regions hit-testing. The painter must also populate the surface region list for new controls.
+        """
+    observed_at git:a7e472db3ca65fb35c00cca4078e840ed3dbbfe1
+    about "liminalkit"
+    collated [
+        "nofurthercontact.papercut.laying-out-the-tool-list-rect-split-right-w",
+        "nofurthercontact.papercut.the-new-receipt-chip-painted-correctly-but-was"
+    ]
+    author "dk"
+    created_at 2026-12-07
 }
 
 record pixelkit.papercut.creating-the-interaction-lifecycle-work-record/1 : papercut {
@@ -130,12 +165,26 @@ record pixelkit.papercut.on-windows-cargo-finished-the-panes-check-but/1 : paper
 
 record pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 : papercut {
     title "On Windows with core.autocrlf=true, .akr/akr.lock and…"
+    state superseded
+    statement """
+        On Windows with core.autocrlf=true, .akr/akr.lock and records/pixelkit/work.akr checked out CRLF; akr reads LF only, so check reported 210 AKR-P003 errors and build could not seal new records. Fixed with .gitattributes eol=lf for /.akr/** and /docs/generated/**.
+        """
+    observed_at git:f0ea79ca2e3cbe44495e4d6ca38dd6245df602d1
+    about "git"
+    author "claude"
+    created_at 2026-11-06
+}
+
+record pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/2 : papercut {
+    title "On Windows with core.autocrlf=true, .akr/akr.lock and…"
     state verified
     statement """
         On Windows with core.autocrlf=true, .akr/akr.lock and records/pixelkit/work.akr checked out CRLF; akr reads LF only, so check reported 210 AKR-P003 errors and build could not seal new records. Fixed with .gitattributes eol=lf for /.akr/** and /docs/generated/**.
         """
     observed_at git:f0ea79ca2e3cbe44495e4d6ca38dd6245df602d1
     about "git"
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.on-windows-with-core-autocrlf-true-akr-akr-lock/1 ]
     author "claude"
     created_at 2026-11-06
 }
@@ -186,12 +235,26 @@ record pixelkit.papercut.scripted-exact-match-edits-to-crates-rs-failed/1 : pape
 
 record pixelkit.papercut.strict-workspace-clippy-fails-on-eight-existing/1 : papercut {
     title "Strict workspace Clippy fails on eight existing warnings (clipboard…"
+    state superseded
+    statement """
+        Strict workspace Clippy fails on eight existing warnings (clipboard default/return, raster contains test, palette default, toast borrows, a windows lint typo, and host incoming type complexity). Non-strict all-feature/all-target Clippy completes successfully; no warning points to newly introduced code.
+        """
+    observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
+    about "cargo clippy"
+    author "Codex"
+    created_at 2026-11-01
+}
+
+record pixelkit.papercut.strict-workspace-clippy-fails-on-eight-existing/2 : papercut {
+    title "Strict workspace Clippy fails on eight existing warnings (clipboard…"
     state verified
     statement """
         Strict workspace Clippy fails on eight existing warnings (clipboard default/return, raster contains test, palette default, toast borrows, a windows lint typo, and host incoming type complexity). Non-strict all-feature/all-target Clippy completes successfully; no warning points to newly introduced code.
         """
     observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
     about "cargo clippy"
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.strict-workspace-clippy-fails-on-eight-existing/1 ]
     author "Codex"
     created_at 2026-11-01
 }
@@ -210,11 +273,24 @@ record pixelkit.papercut.the-all-features-all-targets-test-build/1 : papercut {
 
 record pixelkit.papercut.the-experimental-tuning-example-initially-used/1 : papercut {
     title "The experimental tuning example initially used Rect::new in a const,…"
+    state superseded
+    statement """
+        The experimental tuning example initially used Rect::new in a const, but that constructor is not const; cargo check caught it. Replaced it with a Rect literal without changing the raster API.
+        """
+    observed_at git:614c9c6e84ce3cd0bc6c81988f636b493b30a497
+    author "codex"
+    created_at 2026-10-15
+}
+
+record pixelkit.papercut.the-experimental-tuning-example-initially-used/2 : papercut {
+    title "The experimental tuning example initially used Rect::new in a const,…"
     state verified
     statement """
         The experimental tuning example initially used Rect::new in a const, but that constructor is not const; cargo check caught it. Replaced it with a Rect literal without changing the raster API.
         """
     observed_at git:614c9c6e84ce3cd0bc6c81988f636b493b30a497
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.the-experimental-tuning-example-initially-used/1 ]
     author "codex"
     created_at 2026-10-15
 }
@@ -232,7 +308,7 @@ record pixelkit.papercut.the-knowledge-mcp-tools-named-by-agents-md-are/1 : pape
 
 record pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 : papercut {
     title "The new touch example initially passed run_app arguments in config/app…"
-    state verified
+    state superseded
     statement """
         The new touch example initially passed run_app arguments in config/app order; the API takes app/config. Compilation caught this and the example was corrected. Theme is defined outside a standalone theme.rs, so filename guessing also missed.
         """
@@ -241,13 +317,39 @@ record pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 : pape
     created_at 2026-10-15
 }
 
+record pixelkit.papercut.the-new-touch-example-initially-passed-run-app/2 : papercut {
+    title "The new touch example initially passed run_app arguments in config/app…"
+    state verified
+    statement """
+        The new touch example initially passed run_app arguments in config/app order; the API takes app/config. Compilation caught this and the example was corrected. Theme is defined outside a standalone theme.rs, so filename guessing also missed.
+        """
+    observed_at git:614c9c6e84ce3cd0bc6c81988f636b493b30a497
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.the-new-touch-example-initially-passed-run-app/1 ]
+    author "codex"
+    created_at 2026-10-15
+}
+
 record pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 : papercut {
+    title "The README said the gallery example writes target/gallery.png; it…"
+    state superseded
+    statement """
+        The README said the gallery example writes target/gallery.png; it actually writes target/gallery@1x.png (and @2x.png with a scale argument), so a copy step failed. Corrected the README and CONTRIBUTING.
+        """
+    observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
+    author "claude"
+    created_at 2026-11-03
+}
+
+record pixelkit.papercut.the-readme-said-the-gallery-example-writes/2 : papercut {
     title "The README said the gallery example writes target/gallery.png; it…"
     state verified
     statement """
         The README said the gallery example writes target/gallery.png; it actually writes target/gallery@1x.png (and @2x.png with a scale argument), so a copy step failed. Corrected the README and CONTRIBUTING.
         """
     observed_at git:19c5cd393ad6ee802170a789fd3fd1e4ff84bcdf
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.the-readme-said-the-gallery-example-writes/1 ]
     author "claude"
     created_at 2026-11-03
 }
@@ -287,11 +389,24 @@ record pixelkit.papercut.the-windowing-context-bundle-exceeded-the/1 : papercut 
 
 record pixelkit.papercut.the-windows-binding-moved-himc-from/1 : papercut {
     title "The Windows binding moved HIMC from Globalization to UI Input Ime…"
+    state superseded
+    statement """
+        The Windows binding moved HIMC from Globalization to UI Input Ime between dependency versions. Checking the installed binding declarations fixed the import.
+        """
+    observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    author "codex"
+    created_at 2026-12-01
+}
+
+record pixelkit.papercut.the-windows-binding-moved-himc-from/2 : papercut {
+    title "The Windows binding moved HIMC from Globalization to UI Input Ime…"
     state verified
     statement """
         The Windows binding moved HIMC from Globalization to UI Input Ime between dependency versions. Checking the installed binding declarations fixed the import.
         """
     observed_at git:d6571e24d2b4dd5a351d5eee1328271a9b5dd3a7
+    closed_at 2026-12-06
+    supersedes [ @pixelkit.papercut.the-windows-binding-moved-himc-from/1 ]
     author "codex"
     created_at 2026-12-01
 }
